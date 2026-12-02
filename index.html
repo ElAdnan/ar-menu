@@ -110,36 +110,16 @@ const T={
  fr:{scan:"Vrai scan 3D",sub:"Restaurant & Café · Table 7",s1:"Votre menu, sur votre table",s2:"Pointez la caméra vers la table. Chaque plat apparaît en taille réelle — glissez pour voir le suivant.",go:"Ouvrir la caméra",more:"Détails",less:"Moins",order:"Commander depuis la table — bientôt",all:"Tout",findXR:"Balayez lentement la table avec le téléphone…",tapXR:"Touchez la table pour servir le plat",swipe:"Glissez à gauche ou à droite pour d’autres plats",kcal:"kcal",loading:"Chargement des plats…",m1:"AR en direct · ancré sur votre table",m2:"Vue caméra · inclinez le téléphone",m3:"Aperçu · la caméra s’ouvre sur la version hébergée"},
  ar:{scan:"مسح ثلاثي الأبعاد حقيقي",sub:"مطعم ومقهى · طاولة 7",s1:"قائمتك على طاولتك",s2:"وجّه الكاميرا نحو الطاولة. يظهر كل طبق بحجمه الحقيقي — اسحب لرؤية الطبق التالي.",go:"افتح الكاميرا",more:"التفاصيل",less:"أقل",order:"الطلب من الطاولة — قريبًا",all:"الكل",findXR:"حرّك هاتفك ببطء فوق الطاولة…",tapXR:"المس الطاولة لتقديم الطبق",swipe:"اسحب يمينًا أو يسارًا لأطباق أخرى",kcal:"سعرة",loading:"جارٍ تحميل الأطباق…",m1:"واقع معزز مباشر",m2:"عرض الكاميرا · أمِل هاتفك",m3:"معاينة · تُفتح الكاميرا في النسخة المستضافة"}
 };
-const CATS=[{id:"main",en:"Mains",fr:"Plats",ar:"أطباق رئيسية"},{id:"fast",en:"Street food",fr:"Snack",ar:"وجبات سريعة"},{id:"drink",en:"Drinks",fr:"Boissons",ar:"مشروبات"},{id:"sweet",en:"Desserts",fr:"Desserts",ar:"حلويات"}];
+const CATS=[{id:"fast",en:"Pizza",fr:"Pizzas",ar:"بيتزا"},{id:"sushi",en:"Sushi",fr:"Sushis",ar:"سوشي"}];
 const ITEMS=[
- {id:"tacos",cat:"fast",price:45,kcal:980,tags:["Gluten","Milk"],
-  en:["Chicken French tacos","Grilled tortilla packed with marinated chicken, fries and creamy cheese sauce, served with fries and algerian sauce."],
-  fr:["Tacos poulet","Tortilla grillée garnie de poulet mariné, frites et sauce fromagère, servie avec frites et sauce algérienne."],
-  ar:["طاكوس بالدجاج","تورتيلا مشوية محشوة بالدجاج المتبل والبطاطس وصلصة الجبن، تُقدَّم مع البطاطس."]},
- {id:"emince-poulet",cat:"main",price:65,kcal:720,tags:["Milk"],
-  en:["Chicken émincé in cream","Strips of chicken breast in a mushroom cream sauce, with basmati rice and parsley."],
-  fr:["Émincé de poulet à la crème","Émincé de blanc de poulet, sauce crème aux champignons, riz basmati et persil."],
-  ar:["إمانسي الدجاج بالكريمة","شرائح صدر الدجاج بصلصة الكريمة والفطر، مع أرز بسمتي وبقدونس."]},
- {id:"tajine",cat:"main",price:75,kcal:650,tags:["Gluten-free"],
-  en:["Chicken tajine, lemon & olives","Slow-cooked free-range chicken with preserved lemon, purple olives and saffron. Served with bread."],
-  fr:["Tajine poulet citron olives","Poulet fermier mijoté au citron confit, olives violettes et safran. Servi avec du pain."],
-  ar:["طاجين الدجاج بالحامض والزيتون","دجاج بلدي مطهو ببطء مع الحامض المصيّر والزيتون والزعفران. يُقدَّم مع الخبز."]},
- {id:"burger",cat:"fast",price:58,kcal:890,tags:["Gluten","Milk","Sesame"],
-  en:["Classic cheeseburger","150 g grilled beef, cheddar, lettuce, tomato and house sauce in a sesame bun, with fries."],
-  fr:["Cheeseburger classique","Bœuf grillé 150 g, cheddar, salade, tomate et sauce maison, avec frites."],
-  ar:["تشيز برغر كلاسيكي","لحم بقري مشوي 150غ، شيدر، خس، طماطم وصلصة البيت، مع البطاطس."]},
  {id:"pizza",cat:"fast",price:60,size:0.32,scan:true,kcal:1050,tags:["Gluten","Milk"],
   en:["Pizza bresaola & rocket","Wood-fired base, tomato sauce and mozzarella, topped with beef bresaola, fresh rocket and capers."],
   fr:["Pizza bresaola roquette","Pâte au feu de bois, sauce tomate et mozzarella, garnie de bresaola de bœuf, roquette fraîche et câpres."],
   ar:["بيتزا بريزاولا والجرجير","عجينة في فرن الحطب، صلصة طماطم وموزاريلا، مع بريزاولا البقر والجرجير الطازج والكبار."]},
- {id:"mint-tea",cat:"drink",price:15,kcal:60,tags:["Vegan"],
-  en:["Moroccan mint tea","Gunpowder green tea with fresh mint, served in a gilded glass."],
-  fr:["Thé à la menthe","Thé vert à la menthe fraîche, servi dans un verre doré."],
-  ar:["أتاي بالنعناع","شاي أخضر بالنعناع الطازج في كأس مذهّب."]},
- {id:"cappuccino",cat:"drink",price:22,kcal:130,tags:["Milk"],
-  en:["Cappuccino","Double espresso, steamed milk and velvet foam."],fr:["Cappuccino","Double espresso, lait chaud et mousse veloutée."],ar:["كابوتشينو","إسبريسو مزدوج مع حليب ساخن ورغوة."]},
- {id:"cake",cat:"sweet",price:38,kcal:420,tags:["Eggs","Milk","Gluten"],
-  en:["Strawberry layer cake","Vanilla sponge, mascarpone cream and fresh strawberries."],fr:["Gâteau aux fraises","Génoise vanille, crème mascarpone et fraises fraîches."],ar:["كعكة الفراولة","كعكة فانيليا بكريمة الماسكاربوني وفراولة طازجة."]}
+ {id:"sushi-boat",cat:"sushi",price:180,size:0.46,scan:true,kcal:780,tags:["Fish","Shellfish","Egg","Soy"],
+  en:["Nigiri sushi boat","A wooden boat of hand-pressed nigiri on seasoned rice: salmon, tamago, tuna, eel and shrimp."],
+  fr:["Bateau de sushis nigiri","Un bateau en bois de nigiris pressés à la main sur riz vinaigré : saumon, tamago, thon, anguille et crevette."],
+  ar:["قارب سوشي نيجيري","قارب خشبي من النيجيري المضغوط يدويًا على أرز متبّل: سلمون، تاماغو، تونة، أنقليس وجمبري."]}
 ];
 const $=s=>document.querySelector(s);
 let lang="en",cat="all",idx=0,mode="",open=false;
