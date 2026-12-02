@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AR Menu Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Outfit:wght@400;500;600&family=Noto+Kufi+Arabic:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: warm restaurant host — appetising, almost no chrome; the dish is the star.
+   IDEA: the waiter sets each dish down on your real table; you swipe to bring the next one.
+   PICTURE: live camera full-bleed with a life-size 3D dish sitting on the table, soft contact shadow.
+   COLOUR and TYPE: espresso glass panels, crema text, mint #2f9e6b accent; Fraunces, Outfit, Noto Kufi Arabic.
+   LAYOUT: brand + language top, category chips, dish on table centre, info card + swipe controls bottom. */
+:root{color-scheme:dark;--ink:#fff8ef;--glass:rgba(28,18,12,.58);--line:rgba(255,240,220,.2);--accent:#2f9e6b;--crema:#f3e6d3;--esp:#2a1a12}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#120b07;color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+[dir=rtl] body{font-family:"Noto Kufi Arabic",Outfit,sans-serif}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;margin:0;line-height:1.05;text-wrap:balance}
+[dir=rtl] :is(h1,h2,h3){font-family:"Noto Kufi Arabic",serif}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#cam,#gl{position:fixed;inset:0;width:100%;height:100%}
+#cam{object-fit:cover;display:none}.live #cam{display:block}
+#gl{touch-action:none}
+.glass{background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3)}
+#ui{position:fixed;inset:0;display:flex;flex-direction:column;padding:max(14px,env(safe-area-inset-top)) 0 max(26px,calc(env(safe-area-inset-bottom) + 18px));pointer-events:none}
+#ui>*{pointer-events:auto}
+.top{display:flex;align-items:center;gap:10px;padding:0 16px}
+.brand{flex:1;text-shadow:0 1px 8px #0008}.brand h1{font-size:23px}.brand small{opacity:.85;font-size:13px}
+.langs{display:flex;border-radius:999px;padding:3px}
+.langs button{min-width:40px;height:36px;border-radius:999px;font-size:14px;font-weight:600}
+.langs button[aria-pressed=true]{background:var(--crema);color:var(--esp)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 16px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;height:38px;padding:0 15px;border-radius:999px;font-weight:500;white-space:nowrap}
+.chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent)}
+.mid{flex:1;pointer-events:none;touch-action:none;display:flex;align-items:flex-start;justify-content:center}
+.hint{margin-top:8px;font-size:14px;padding:8px 14px;border-radius:999px;display:none}
+.hint.on{display:block}
+.tools{position:absolute;inset-inline-end:14px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px}
+.tools button{width:46px;height:46px;border-radius:50%;display:grid;place-items:center}
+.tools svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.card{margin:0 14px;border-radius:24px;padding:14px 16px 12px;display:grid;gap:6px;text-align:start;max-width:520px;width:calc(100% - 28px);align-self:center}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.card h2{font-size:24px}.price{font-weight:600;white-space:nowrap;color:var(--crema);font-size:17px}
+.card p{margin:0;font-size:14px;opacity:.88;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card.open p{-webkit-line-clamp:unset}
+.more{display:none;gap:10px}.card.open .more{display:grid}
+.facts{display:flex;flex-wrap:wrap;gap:6px}.facts span{font-size:12.5px;padding:4px 11px;border-radius:999px;border:1px solid var(--line)}
+.order{height:46px;border-radius:14px;background:#ffffff14;border:1px dashed var(--line);font-weight:600;opacity:.8}
+.nav{display:flex;align-items:center;gap:12px;margin-top:4px}
+.nav button.arrow{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);font-size:20px;flex:none}
+.dots{flex:1;display:flex;gap:6px;justify-content:center}
+.dots i{width:7px;height:7px;border-radius:50%;background:#fff5;transition:width .25s}.dots i.on{background:#fff;width:18px;border-radius:4px}
+.toggle{font-size:13px;opacity:.8;text-decoration:underline;justify-self:start}
+.splash{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:16px;padding:30px;background:radial-gradient(circle at 50% 30%,#4a2e1f,#120b07 75%)}
+.splash.gone{display:none}
+.splash h2{font-size:clamp(32px,9vw,50px)}.splash p{max-width:32ch;opacity:.85;margin:0}
+.splash svg{width:120px;height:120px}
+.cta{height:54px;padding:0 34px;border-radius:16px;background:var(--accent);font-weight:600;font-size:17px}
+.load{font-size:13px;opacity:.7;min-height:1.5em}
+.mode{position:fixed;bottom:4px;left:50%;transform:translateX(-50%);font-size:11px;opacity:.55;white-space:nowrap;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.dots i{transition:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<video id="cam" playsinline muted autoplay></video>
+<canvas id="gl"></canvas>
+
+<div id="ui">
+  <div class="top">
+    <div class="brand"><h1>Dar Zellige</h1><small id="sub"></small></div>
+    <div class="langs glass" role="group" aria-label="Language"><button data-l="en">EN</button><button data-l="fr">FR</button><button data-l="ar">ع</button></div>
+  </div>
+  <div class="chips" id="chips"></div>
+  <div class="mid"><div class="hint glass" id="hint"></div></div>
+  <div class="tools">
+    <button class="glass" id="recenter" aria-label="Recenter"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+    <button class="glass" id="spin" aria-label="Rotate dish"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/></svg></button>
+    <button class="glass" id="quick" aria-label="View in your space" hidden><svg viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg></button>
+  </div>
+  <div class="card glass" id="card">
+    <div class="row"><h2 id="name"></h2><span class="price" id="price"></span></div>
+    <p id="desc"></p>
+    <div class="more"><div class="facts" id="facts"></div><button class="order" disabled id="order"></button></div>
+    <button class="toggle" id="toggle"></button>
+    <div class="nav"><button class="arrow" id="prev" aria-label="Previous">‹</button><div class="dots" id="dots"></div><button class="arrow" id="next" aria-label="Next">›</button></div>
+  </div>
+</div>
+<div class="mode" id="mode"></div>
+
+<div class="splash" id="splash">
+  <svg viewBox="0 0 120 120" aria-hidden="true"><ellipse cx="60" cy="86" rx="48" ry="14" fill="#0006"/><ellipse cx="60" cy="78" rx="46" ry="15" fill="#f6f4f0"/><ellipse cx="60" cy="76" rx="34" ry="10" fill="#e9e3d8"/><path d="M34 74c4-14 16-22 26-22s22 8 26 22" fill="#c4581f"/><path d="M42 70c4-9 11-13 18-13s14 4 18 13" fill="#1c468c" opacity=".9"/><circle cx="60" cy="50" r="5" fill="#b95832"/><path d="M14 30h14M14 30v14M106 30H92M106 30v14" stroke="#2f9e6b" stroke-width="4" stroke-linecap="round" fill="none"/></svg>
+  <h2 id="sTitle"></h2><p id="sText"></p>
+  <button class="cta" id="start"></button>
+  <div class="load" id="load"></div>
+</div>
+
+
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+{
+const T={
+ en:{sub:"Restaurant & Café · Table 7",s1:"Your menu, on your table",s2:"Point your camera at the table. Each dish appears life-size — swipe to see the next one.",go:"Open the camera",more:"Details",less:"Less",order:"Order from the table — coming soon",all:"All",findXR:"Move your phone slowly over the table…",tapXR:"Tap the table to serve the dish",swipe:"Swipe left or right for more dishes",kcal:"kcal",loading:"Loading dishes…",m1:"Live AR · tracked on your table",m2:"Camera view · tilt your phone to look around",m3:"Preview · camera opens on the hosted version"},
+ fr:{sub:"Restaurant & Café · Table 7",s1:"Votre menu, sur votre table",s2:"Pointez la caméra vers la table. Chaque plat apparaît en taille réelle — glissez pour voir le suivant.",go:"Ouvrir la caméra",more:"Détails",less:"Moins",order:"Commander depuis la table — bientôt",all:"Tout",findXR:"Balayez lentement la table avec le téléphone…",tapXR:"Touchez la table pour servir le plat",swipe:"Glissez à gauche ou à droite pour d’autres plats",kcal:"kcal",loading:"Chargement des plats…",m1:"AR en direct · ancré sur votre table",m2:"Vue caméra · inclinez le téléphone",m3:"Aperçu · la caméra s’ouvre sur la version hébergée"},
+ ar:{sub:"مطعم ومقهى · طاولة 7",s1:"قائمتك على طاولتك",s2:"وجّه الكاميرا نحو الطاولة. يظهر كل طبق بحجمه الحقيقي — اسحب لرؤية الطبق التالي.",go:"افتح الكاميرا",more:"التفاصيل",less:"أقل",order:"الطلب من الطاولة — قريبًا",all:"الكل",findXR:"حرّك هاتفك ببطء فوق الطاولة…",tapXR:"المس الطاولة لتقديم الطبق",swipe:"اسحب يمينًا أو يسارًا لأطباق أخرى",kcal:"سعرة",loading:"جارٍ تحميل الأطباق…",m1:"واقع معزز مباشر",m2:"عرض الكاميرا · أمِل هاتفك",m3:"معاينة · تُفتح الكاميرا في النسخة المستضافة"}
+};
+const CATS=[{id:"main",en:"Mains",fr:"Plats",ar:"أطباق رئيسية"},{id:"fast",en:"Street food",fr:"Snack",ar:"وجبات سريعة"},{id:"drink",en:"Drinks",fr:"Boissons",ar:"مشروبات"},{id:"sweet",en:"Desserts",fr:"Desserts",ar:"حلويات"}];
+const ITEMS=[
+ {id:"tacos",cat:"fast",price:45,kcal:980,tags:["Gluten","Milk"],
+  en:["Chicken French tacos","Grilled tortilla packed with marinated chicken, fries and creamy cheese sauce, served with fries and algerian sauce."],
+  fr:["Tacos poulet","Tortilla grillée garnie de poulet mariné, frites et sauce fromagère, servie avec frites et sauce algérienne."],
+  ar:["طاكوس بالدجاج","تورتيلا مشوية محشوة بالدجاج المتبل والبطاطس وصلصة الجبن، تُقدَّم مع البطاطس."]},
+ {id:"emince-poulet",cat:"main",price:65,kcal:720,tags:["Milk"],
+  en:["Chicken émincé in cream","Strips of chicken breast in a mushroom cream sauce, with basmati rice and parsley."],
+  fr:["Émincé de poulet à la crème","Émincé de blanc de poulet, sauce crème aux champignons, riz basmati et persil."],
+  ar:["إمانسي الدجاج بالكريمة","شرائح صدر الدجاج بصلصة الكريمة والفطر، مع أرز بسمتي وبقدونس."]},
+ {id:"tajine",cat:"main",price:75,kcal:650,tags:["Gluten-free"],
+  en:["Chicken tajine, lemon & olives","Slow-cooked free-range chicken with preserved lemon, purple olives and saffron. Served with bread."],
+  fr:["Tajine poulet citron olives","Poulet fermier mijoté au citron confit, olives violettes et safran. Servi avec du pain."],
+  ar:["طاجين الدجاج بالحامض والزيتون","دجاج بلدي مطهو ببطء مع الحامض المصيّر والزيتون والزعفران. يُقدَّم مع الخبز."]},
+ {id:"burger",cat:"fast",price:58,kcal:890,tags:["Gluten","Milk","Sesame"],
+  en:["Classic cheeseburger","150 g grilled beef, cheddar, lettuce, tomato and house sauce in a sesame bun, with fries."],
+  fr:["Cheeseburger classique","Bœuf grillé 150 g, cheddar, salade, tomate et sauce maison, avec frites."],
+  ar:["تشيز برغر كلاسيكي","لحم بقري مشوي 150غ، شيدر، خس، طماطم وصلصة البيت، مع البطاطس."]},
+ {id:"pizza",cat:"fast",price:60,kcal:1050,tags:["Gluten","Milk"],
+  en:["Pizza margherita","Wood-fired, tomato sauce, fior di latte mozzarella and fresh basil."],
+  fr:["Pizza margherita","Cuite au feu de bois, sauce tomate, mozzarella fior di latte et basilic frais."],
+  ar:["بيتزا مارغريتا","مخبوزة في فرن الحطب، صلصة طماطم، موزاريلا وريحان طازج."]},
+ {id:"mint-tea",cat:"drink",price:15,kcal:60,tags:["Vegan"],
+  en:["Moroccan mint tea","Gunpowder green tea with fresh mint, served in a gilded glass."],
+  fr:["Thé à la menthe","Thé vert à la menthe fraîche, servi dans un verre doré."],
+  ar:["أتاي بالنعناع","شاي أخضر بالنعناع الطازج في كأس مذهّب."]},
+ {id:"cappuccino",cat:"drink",price:22,kcal:130,tags:["Milk"],
+  en:["Cappuccino","Double espresso, steamed milk and velvet foam."],fr:["Cappuccino","Double espresso, lait chaud et mousse veloutée."],ar:["كابوتشينو","إسبريسو مزدوج مع حليب ساخن ورغوة."]},
+ {id:"cake",cat:"sweet",price:38,kcal:420,tags:["Eggs","Milk","Gluten"],
+  en:["Strawberry layer cake","Vanilla sponge, mascarpone cream and fresh strawberries."],fr:["Gâteau aux fraises","Génoise vanille, crème mascarpone et fraises fraîches."],ar:["كعكة الفراولة","كعكة فانيليا بكريمة الماسكاربوني وفراولة طازجة."]}
+];
+const $=s=>document.querySelector(s);
+let lang="en",cat="all",idx=0,mode="",open=false;
+const list=()=>ITEMS.filter(i=>cat==="all"||i.cat===cat);
+const money=n=>lang==="ar"?n+" د.م":n+" MAD";
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* ---------- 3D ---------- */
+const renderer=new THREE.WebGLRenderer({canvas:$("#gl"),alpha:true,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(60,1,0.01,20);
+scene.add(new THREE.HemisphereLight(0xfff4e6,0x5a4030,1.2));
+const sun=new THREE.DirectionalLight(0xffffff,2.2);sun.position.set(0.4,1.2,0.5);sun.castShadow=true;
+sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-.4,right:.4,top:.4,bottom:-.4,near:.1,far:3});sun.shadow.radius=6;
+const anchor=new THREE.Group();scene.add(anchor);sun.target=anchor;anchor.add(sun);
+const shadow=new THREE.Mesh(new THREE.PlaneGeometry(1.2,1.2),new THREE.ShadowMaterial({opacity:.38}));shadow.rotation.x=-Math.PI/2;shadow.receiveShadow=true;anchor.add(shadow);
+/* drawn wooden table, only when there is no camera */
+function woodTex(){const c=document.createElement("canvas");c.width=1024;c.height=1024;const g=c.getContext("2d");
+ g.fillStyle="#6b4428";g.fillRect(0,0,1024,1024);
+ for(let i=0;i<1024;i+=128){g.fillStyle=i/128%2?"#71482a":"#654026";g.fillRect(0,i,1024,124);g.fillStyle="#3c2414";g.fillRect(0,i+124,1024,4)}
+ for(let k=0;k<900;k++){g.strokeStyle=`rgba(${40+Math.random()*40},${20+Math.random()*20},10,${Math.random()*.25})`;g.beginPath();const y=Math.random()*1024;g.moveTo(0,y);g.bezierCurveTo(300,y+Math.random()*8-4,700,y+Math.random()*8-4,1024,y+Math.random()*6-3);g.stroke()}
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(2,2);return t}
+const table=new THREE.Mesh(new THREE.PlaneGeometry(4,4),new THREE.MeshStandardMaterial({map:woodTex(),roughness:.55}));
+table.rotation.x=-Math.PI/2;table.position.y=-0.001;table.receiveShadow=true;table.visible=false;anchor.add(table);
+/* reticle for WebXR */
+const reticle=new THREE.Mesh(new THREE.RingGeometry(.09,.11,48).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x2f9e6b}));
+reticle.matrixAutoUpdate=false;reticle.visible=false;scene.add(reticle);
+
+const loader=new GLTFLoader();const cache={};
+function b64buf(s){const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer}
+function getModel(id){
+  const done=(ok)=>g=>{const o=g.scene;o.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true}});const holder=new THREE.Group();holder.add(o);ok(holder)};
+  if(!cache[id]&&!window.MODELS)cache[id]=new Promise((ok,no)=>loader.load("models/"+id+".glb",done(ok),undefined,no));
+  if(!cache[id])cache[id]=new Promise((ok,no)=>loader.parse(b64buf(window.MODELS[id]),"",g=>{
+    const o=g.scene;o.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true}});
+    const holder=new THREE.Group();holder.add(o);ok(holder)},no));
+  return cache[id];
+}
+let current=null,spinAmt=0,userScale=1,anim=null;
+async function showDish(dir=0){
+  const it=list()[idx];if(!it)return;
+  const m=await getModel(it.id);
+  if(list()[idx]!==it)return;
+  const prev=current;current=m;m.rotation.y=spinAmt=-.35;m.scale.setScalar(userScale);
+  anchor.add(m);
+  const t0=performance.now(),D=reduce?1:480;
+  anim={t0,D,dir,prev,next:m};
+  if(!dir){m.position.set(0,.12,0)}
+  const n=list();[idx+1,idx-1].forEach(j=>{const x=n[(j+n.length)%n.length];x&&getModel(x.id)});
+}
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const ease=t=>1-Math.pow(1-t,3);
+function stepAnim(now){
+  if(!anim)return;const {t0,D,dir,prev,next}=anim;const t=Math.min(1,(now-t0)/D),e=ease(t);
+  if(dir){const w=.42;next.position.set(dir*w*(1-e),0,0);if(prev&&prev!==next)prev.position.set(-dir*w*e,0,0)}
+  else next.position.set(0,.12*(1-e),0);
+  if(t>=1){if(prev&&prev!==next)anchor.remove(prev);next.position.set(0,0,0);anim=null}
+}
+
+/* ---------- framing (camera / preview modes) ---------- */
+const baseQ=new THREE.Quaternion();let qStart=null;const qNow=new THREE.Quaternion();
+function frame(){
+  const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();
+  if(mode==="xr")return;
+  const dist=w<h?0.9:0.62;cam.position.set(0,dist*0.72,dist*0.7);anchor.position.set(0,0,0);
+  cam.lookAt(0,0.03,-0.02);baseQ.copy(cam.quaternion);
+}
+addEventListener("resize",frame);
+const zee=new THREE.Vector3(0,0,1),eul=new THREE.Euler(),q1=new THREE.Quaternion(-Math.sqrt(.5),0,0,Math.sqrt(.5)),q0=new THREE.Quaternion();
+function onOrient(e){
+  if(e.alpha==null)return;const d=THREE.MathUtils.DEG2RAD;
+  eul.set(e.beta*d,e.alpha*d,-e.gamma*d,"YXZ");qNow.setFromEuler(eul).multiply(q1).multiply(q0.setFromAxisAngle(zee,-(screen.orientation?.angle||0)*d));
+  if(!qStart)qStart=qNow.clone();
+}
+function applyOrient(){
+  if(!qStart||mode!=="cam")return;
+  const rel=qStart.clone().invert().multiply(qNow);cam.quaternion.copy(baseQ).multiply(rel);
+}
+
+/* ---------- loop ---------- */
+let xrRef=null,hitSrc=null,placed=false;
+renderer.setAnimationLoop((now,frameXR)=>{
+  if(frameXR&&hitSrc&&!placed){
+    const r=frameXR.getHitTestResults(hitSrc);
+    if(r.length){const p=r[0].getPose(xrRef);reticle.visible=true;reticle.matrix.fromArray(p.transform.matrix);hint(T[lang].tapXR)}
+    else{reticle.visible=false;hint(T[lang].findXR)}
+  }
+  stepAnim(now);applyOrient();
+  if(current&&!anim&&autoSpin)current.rotation.y+=.006;
+  renderer.render(scene,cam);
+});
+let autoSpin=false;
+
+/* ---------- modes ---------- */
+async function start(){
+  $("#load").textContent=T[lang].loading;
+  if(navigator.xr&&await navigator.xr.isSessionSupported("immersive-ar").catch(()=>false)){
+    try{await startXR();return}catch(e){}
+  }
+  if(window.DeviceOrientationEvent?.requestPermission){try{await DeviceOrientationEvent.requestPermission()}catch(e){}}
+  addEventListener("deviceorientation",onOrient);
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+    const v=$("#cam");v.srcObject=s;await v.play();document.body.classList.add("live");mode="cam";table.visible=false;
+  }catch(e){mode="preview";table.visible=true}
+  if(/iPhone|iPad/.test(navigator.userAgent))$("#quick").hidden=false;
+  frame();$("#splash").classList.add("gone");await showDish(0);hintSwipe();setMode();
+}
+async function startXR(){
+  const session=await navigator.xr.requestSession("immersive-ar",{requiredFeatures:["hit-test"],optionalFeatures:["dom-overlay"],domOverlay:{root:$("#ui")}});
+  mode="xr";renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType("local");await renderer.xr.setSession(session);
+  xrRef=renderer.xr.getReferenceSpace();
+  hitSrc=await session.requestHitTestSource({space:await session.requestReferenceSpace("viewer")});
+  anchor.visible=false;document.querySelector(".mid").style.pointerEvents="auto";$("#splash").classList.add("gone");setMode();
+  session.addEventListener("select",()=>{if(placed||!reticle.visible)return;
+    anchor.position.setFromMatrixPosition(reticle.matrix);anchor.visible=true;placed=true;reticle.visible=false;showDish(0);hintSwipe()});
+  session.addEventListener("end",()=>location.reload());
+  $("#ui").addEventListener("beforexrselect",e=>{if(e.target.closest("button,.card,.chips"))e.preventDefault()});
+}
+let hintT;function hint(s){const h=$("#hint");if(h.textContent!==s)h.textContent=s;h.classList.add("on")}
+function hintSwipe(){hint(T[lang].swipe);clearTimeout(hintT);hintT=setTimeout(()=>$("#hint").classList.remove("on"),3500)}
+function setMode(){$("#mode").textContent=mode==="xr"?T[lang].m1:mode==="cam"?T[lang].m2:mode==="preview"?T[lang].m3:""}
+
+/* ---------- UI ---------- */
+function renderUI(){
+  const t=T[lang];document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";
+  $("#sub").textContent=t.sub;$("#sTitle").textContent=t.s1;$("#sText").textContent=t.s2;$("#start").textContent=t.go;$("#order").textContent=t.order;
+  document.querySelectorAll(".langs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.l===lang));
+  $("#chips").innerHTML=[{id:"all",[lang]:t.all},...CATS].map(c=>`<button class="glass" data-c="${c.id}" aria-pressed="${c.id===cat}">${esc(c[lang])}</button>`).join("");
+  renderCard();setMode();
+}
+function renderCard(){
+  const t=T[lang],L=list(),it=L[idx];
+  $("#name").textContent=it[lang][0];$("#price").textContent=money(it.price);$("#desc").textContent=it[lang][1];
+  $("#facts").innerHTML=`<span>${it.kcal} ${esc(t.kcal)}</span>`+it.tags.map(g=>`<span>${esc(g)}</span>`).join("");
+  $("#toggle").textContent=open?t.less:t.more;$("#card").classList.toggle("open",open);
+  $("#dots").innerHTML=L.map((_,i)=>`<i class="${i===idx?"on":""}"></i>`).join("");
+}
+function go(d){const L=list();if(L.length<2)return;idx=(idx+d+L.length)%L.length;renderCard();if(mode&&(mode!=="xr"||placed))showDish(d)}
+$("#start").addEventListener("click",start);
+$("#next").onclick=()=>go(lang==="ar"?-1:1);$("#prev").onclick=()=>go(lang==="ar"?1:-1);
+$("#toggle").onclick=()=>{open=!open;renderCard()};
+$("#chips").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;cat=b.dataset.c;idx=0;renderUI();if(mode&&(mode!=="xr"||placed))showDish(1)});
+document.querySelector(".langs").addEventListener("click",e=>{const b=e.target.closest("button");if(b){lang=b.dataset.l;renderUI()}});
+$("#recenter").onclick=()=>{qStart=null;userScale=1;if(current)current.scale.setScalar(1);if(mode==="xr"){placed=false;anchor.visible=false}};
+$("#spin").onclick=()=>{autoSpin=!autoSpin;$("#spin").style.background=autoSpin?"var(--accent)":""};
+$("#quick").onclick=async()=>{
+  try{await import("https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js");
+    let mv=$("#qlmv");if(!mv){mv=document.createElement("model-viewer");mv.id="qlmv";mv.setAttribute("ar","");mv.setAttribute("ar-modes","quick-look scene-viewer");mv.style.cssText="position:fixed;width:1px;height:1px;opacity:0";document.body.appendChild(mv)}
+    const id=list()[idx].id;mv.src=window.MODELS?URL.createObjectURL(new Blob([b64buf(window.MODELS[id])],{type:"model/gltf-binary"})):"models/"+id+".glb";
+    await new Promise(r=>mv.addEventListener("load",r,{once:true}));mv.activateAR();
+  }catch(e){}
+};
+document.addEventListener("keydown",e=>{if(e.key==="ArrowRight")go(1);if(e.key==="ArrowLeft")go(-1)});
+/* swipe anywhere = next dish; two fingers = rotate & resize */
+const pts=new Map();let sw=null,pinch=null;
+const surface=$("#gl");
+function gestureDown(e){if(e.target.closest("button,.card,.chips,.top"))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pts.size===1)sw={x:e.clientX,y:e.clientY,t:performance.now()};
+  if(pts.size===2&&current){const [a,b]=[...pts.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),ang:Math.atan2(b.y-a.y,b.x-a.x),s:userScale,r:current.rotation.y};sw=null}}
+function gestureMove(e){if(!pts.has(e.pointerId))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pinch&&pts.size===2&&current){const [a,b]=[...pts.values()];userScale=THREE.MathUtils.clamp(pinch.s*Math.hypot(a.x-b.x,a.y-b.y)/pinch.d,.5,2.5);current.scale.setScalar(userScale);current.rotation.y=pinch.r-(Math.atan2(b.y-a.y,b.x-a.x)-pinch.ang)}}
+function gestureUp(e){if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);
+  if(sw&&pts.size===0){const dx=e.clientX-sw.x,dy=e.clientY-sw.y;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.3&&performance.now()-sw.t<700)go(dx<0?1:-1)}
+  if(pts.size<2)pinch=null;if(pts.size===0)sw=null}
+for(const el of [surface,$("#ui")]){el.addEventListener("pointerdown",gestureDown);el.addEventListener("pointermove",gestureMove);el.addEventListener("pointerup",gestureUp);el.addEventListener("pointercancel",gestureUp)}
+renderUI();frame();
+}
+</script>
+</body>
+</html>
