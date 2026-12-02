@@ -11,4 +11,4 @@ Scan the QR code, the camera opens, and each dish appears life-size on your tabl
 2. Put it in `models/` with the dish id as the file name, e.g. `models/tacos.glb`.
 3. Commit. Pages updates within about a minute.
 
-The models in `models/` are placeholders made with code. Replace them with real scans.
+`models/pizza.glb` is a real photogrammetry scan (textures resized to 1024 px, geometry meshopt-compressed, about 2.6 MB). The other models are placeholders made with code; replace them with real scans.

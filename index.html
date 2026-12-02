@@ -42,6 +42,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .tools button{width:46px;height:46px;border-radius:50%;display:grid;place-items:center}
 .tools svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .card{margin:0 14px;border-radius:24px;padding:14px 16px 12px;display:grid;gap:6px;text-align:start;max-width:520px;width:calc(100% - 28px);align-self:center}
+.scan{justify-self:start;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--accent)}
 .row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .card h2{font-size:24px}.price{font-weight:600;white-space:nowrap;color:var(--crema);font-size:17px}
 .card p{margin:0;font-size:14px;opacity:.88;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -82,7 +83,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     <button class="glass" id="quick" aria-label="View in your space" hidden><svg viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg></button>
   </div>
   <div class="card glass" id="card">
-    <div class="row"><h2 id="name"></h2><span class="price" id="price"></span></div>
+    <span class="scan" id="scan" hidden></span><div class="row"><h2 id="name"></h2><span class="price" id="price"></span></div>
     <p id="desc"></p>
     <div class="more"><div class="facts" id="facts"></div><button class="order" disabled id="order"></button></div>
     <button class="toggle" id="toggle"></button>
@@ -102,11 +103,12 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 <script type="module">
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 {
 const T={
- en:{sub:"Restaurant & Café · Table 7",s1:"Your menu, on your table",s2:"Point your camera at the table. Each dish appears life-size — swipe to see the next one.",go:"Open the camera",more:"Details",less:"Less",order:"Order from the table — coming soon",all:"All",findXR:"Move your phone slowly over the table…",tapXR:"Tap the table to serve the dish",swipe:"Swipe left or right for more dishes",kcal:"kcal",loading:"Loading dishes…",m1:"Live AR · tracked on your table",m2:"Camera view · tilt your phone to look around",m3:"Preview · camera opens on the hosted version"},
- fr:{sub:"Restaurant & Café · Table 7",s1:"Votre menu, sur votre table",s2:"Pointez la caméra vers la table. Chaque plat apparaît en taille réelle — glissez pour voir le suivant.",go:"Ouvrir la caméra",more:"Détails",less:"Moins",order:"Commander depuis la table — bientôt",all:"Tout",findXR:"Balayez lentement la table avec le téléphone…",tapXR:"Touchez la table pour servir le plat",swipe:"Glissez à gauche ou à droite pour d’autres plats",kcal:"kcal",loading:"Chargement des plats…",m1:"AR en direct · ancré sur votre table",m2:"Vue caméra · inclinez le téléphone",m3:"Aperçu · la caméra s’ouvre sur la version hébergée"},
- ar:{sub:"مطعم ومقهى · طاولة 7",s1:"قائمتك على طاولتك",s2:"وجّه الكاميرا نحو الطاولة. يظهر كل طبق بحجمه الحقيقي — اسحب لرؤية الطبق التالي.",go:"افتح الكاميرا",more:"التفاصيل",less:"أقل",order:"الطلب من الطاولة — قريبًا",all:"الكل",findXR:"حرّك هاتفك ببطء فوق الطاولة…",tapXR:"المس الطاولة لتقديم الطبق",swipe:"اسحب يمينًا أو يسارًا لأطباق أخرى",kcal:"سعرة",loading:"جارٍ تحميل الأطباق…",m1:"واقع معزز مباشر",m2:"عرض الكاميرا · أمِل هاتفك",m3:"معاينة · تُفتح الكاميرا في النسخة المستضافة"}
+ en:{scan:"Real 3D scan",sub:"Restaurant & Café · Table 7",s1:"Your menu, on your table",s2:"Point your camera at the table. Each dish appears life-size — swipe to see the next one.",go:"Open the camera",more:"Details",less:"Less",order:"Order from the table — coming soon",all:"All",findXR:"Move your phone slowly over the table…",tapXR:"Tap the table to serve the dish",swipe:"Swipe left or right for more dishes",kcal:"kcal",loading:"Loading dishes…",m1:"Live AR · tracked on your table",m2:"Camera view · tilt your phone to look around",m3:"Preview · camera opens on the hosted version"},
+ fr:{scan:"Vrai scan 3D",sub:"Restaurant & Café · Table 7",s1:"Votre menu, sur votre table",s2:"Pointez la caméra vers la table. Chaque plat apparaît en taille réelle — glissez pour voir le suivant.",go:"Ouvrir la caméra",more:"Détails",less:"Moins",order:"Commander depuis la table — bientôt",all:"Tout",findXR:"Balayez lentement la table avec le téléphone…",tapXR:"Touchez la table pour servir le plat",swipe:"Glissez à gauche ou à droite pour d’autres plats",kcal:"kcal",loading:"Chargement des plats…",m1:"AR en direct · ancré sur votre table",m2:"Vue caméra · inclinez le téléphone",m3:"Aperçu · la caméra s’ouvre sur la version hébergée"},
+ ar:{scan:"مسح ثلاثي الأبعاد حقيقي",sub:"مطعم ومقهى · طاولة 7",s1:"قائمتك على طاولتك",s2:"وجّه الكاميرا نحو الطاولة. يظهر كل طبق بحجمه الحقيقي — اسحب لرؤية الطبق التالي.",go:"افتح الكاميرا",more:"التفاصيل",less:"أقل",order:"الطلب من الطاولة — قريبًا",all:"الكل",findXR:"حرّك هاتفك ببطء فوق الطاولة…",tapXR:"المس الطاولة لتقديم الطبق",swipe:"اسحب يمينًا أو يسارًا لأطباق أخرى",kcal:"سعرة",loading:"جارٍ تحميل الأطباق…",m1:"واقع معزز مباشر",m2:"عرض الكاميرا · أمِل هاتفك",m3:"معاينة · تُفتح الكاميرا في النسخة المستضافة"}
 };
 const CATS=[{id:"main",en:"Mains",fr:"Plats",ar:"أطباق رئيسية"},{id:"fast",en:"Street food",fr:"Snack",ar:"وجبات سريعة"},{id:"drink",en:"Drinks",fr:"Boissons",ar:"مشروبات"},{id:"sweet",en:"Desserts",fr:"Desserts",ar:"حلويات"}];
 const ITEMS=[
@@ -126,10 +128,10 @@ const ITEMS=[
   en:["Classic cheeseburger","150 g grilled beef, cheddar, lettuce, tomato and house sauce in a sesame bun, with fries."],
   fr:["Cheeseburger classique","Bœuf grillé 150 g, cheddar, salade, tomate et sauce maison, avec frites."],
   ar:["تشيز برغر كلاسيكي","لحم بقري مشوي 150غ، شيدر، خس، طماطم وصلصة البيت، مع البطاطس."]},
- {id:"pizza",cat:"fast",price:60,kcal:1050,tags:["Gluten","Milk"],
-  en:["Pizza margherita","Wood-fired, tomato sauce, fior di latte mozzarella and fresh basil."],
-  fr:["Pizza margherita","Cuite au feu de bois, sauce tomate, mozzarella fior di latte et basilic frais."],
-  ar:["بيتزا مارغريتا","مخبوزة في فرن الحطب، صلصة طماطم، موزاريلا وريحان طازج."]},
+ {id:"pizza",cat:"fast",price:60,size:0.32,scan:true,kcal:1050,tags:["Gluten","Milk"],
+  en:["Pizza bresaola & rocket","Wood-fired base, tomato sauce and mozzarella, topped with beef bresaola, fresh rocket and capers."],
+  fr:["Pizza bresaola roquette","Pâte au feu de bois, sauce tomate et mozzarella, garnie de bresaola de bœuf, roquette fraîche et câpres."],
+  ar:["بيتزا بريزاولا والجرجير","عجينة في فرن الحطب، صلصة طماطم وموزاريلا، مع بريزاولا البقر والجرجير الطازج والكبار."]},
  {id:"mint-tea",cat:"drink",price:15,kcal:60,tags:["Vegan"],
   en:["Moroccan mint tea","Gunpowder green tea with fresh mint, served in a gilded glass."],
   fr:["Thé à la menthe","Thé vert à la menthe fraîche, servi dans un verre doré."],
@@ -169,13 +171,17 @@ table.rotation.x=-Math.PI/2;table.position.y=-0.001;table.receiveShadow=true;tab
 const reticle=new THREE.Mesh(new THREE.RingGeometry(.09,.11,48).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x2f9e6b}));
 reticle.matrixAutoUpdate=false;reticle.visible=false;scene.add(reticle);
 
-const loader=new GLTFLoader();const cache={};
+const loader=new GLTFLoader();loader.setMeshoptDecoder(MeshoptDecoder);
+/* sit every model on the table: centre it, put its base at y=0, and scale scans to real size */
+function fit(o,id){const it=ITEMS.find(x=>x.id===id);let b=new THREE.Box3().setFromObject(o);
+  if(it&&it.size){const sz=b.getSize(new THREE.Vector3());o.scale.multiplyScalar(it.size/Math.max(sz.x,sz.z));b=new THREE.Box3().setFromObject(o)}
+  const c=b.getCenter(new THREE.Vector3());o.position.x-=c.x;o.position.z-=c.z;o.position.y-=b.min.y}const cache={};
 function b64buf(s){const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer}
 function getModel(id){
-  const done=(ok)=>g=>{const o=g.scene;o.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true}});const holder=new THREE.Group();holder.add(o);ok(holder)};
+  const done=(ok)=>g=>{const o=g.scene;fit(o,id);o.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true}});const holder=new THREE.Group();holder.add(o);ok(holder)};
   if(!cache[id]&&!window.MODELS)cache[id]=new Promise((ok,no)=>loader.load("models/"+id+".glb",done(ok),undefined,no));
   if(!cache[id])cache[id]=new Promise((ok,no)=>loader.parse(b64buf(window.MODELS[id]),"",g=>{
-    const o=g.scene;o.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true}});
+    const o=g.scene;fit(o,id);o.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true}});
     const holder=new THREE.Group();holder.add(o);ok(holder)},no));
   return cache[id];
 }
@@ -274,7 +280,7 @@ function renderUI(){
 }
 function renderCard(){
   const t=T[lang],L=list(),it=L[idx];
-  $("#name").textContent=it[lang][0];$("#price").textContent=money(it.price);$("#desc").textContent=it[lang][1];
+  $("#name").textContent=it[lang][0];$("#scan").hidden=!it.scan;$("#scan").textContent=t.scan;$("#price").textContent=money(it.price);$("#desc").textContent=it[lang][1];
   $("#facts").innerHTML=`<span>${it.kcal} ${esc(t.kcal)}</span>`+it.tags.map(g=>`<span>${esc(g)}</span>`).join("");
   $("#toggle").textContent=open?t.less:t.more;$("#card").classList.toggle("open",open);
   $("#dots").innerHTML=L.map((_,i)=>`<i class="${i===idx?"on":""}"></i>`).join("");
