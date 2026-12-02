@@ -12,3 +12,9 @@ Scan the QR code, the camera opens, and each dish appears life-size on your tabl
 3. Commit. Pages updates within about a minute.
 
 Current menu: two real photogrammetry scans, `models/pizza.glb` and `models/sushi-boat.glb`. Their textures were resized and their geometry meshopt-compressed to keep each under about 3 MB.
+
+## SaaS dashboard
+- Dashboard: https://eladnan.github.io/ar-menu/admin/ (super admin: restaurants, users, plans; owners: their own restaurant, categories, dishes, GLB uploads, QR codes, views)
+- Customer menu for any restaurant: https://eladnan.github.io/ar-menu/m/?r=<slug>&t=<table>
+- Backend: Supabase project `ar-menu` (Auth + Postgres + Storage bucket `models`). Schema and security rules: `supabase/schema.sql`.
+- Make someone super admin (SQL editor): `update profiles set role = 'super_admin' where email = 'you@example.com';`
