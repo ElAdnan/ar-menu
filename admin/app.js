@@ -16,6 +16,9 @@ const money = (n, cur) => `${Number(n || 0).toLocaleString("fr-MA", { minimumFra
 const slugify = (s) => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48);
 const modelUrl = (path) => (path ? sb.storage.from("models").getPublicUrl(path).data.publicUrl : "");
 const fmtSize = (b) => (b > 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.round(b / 1e3) + " KB");
+const USER_RE = /^[a-z0-9._-]{3,30}$/;
+async function resolveLogin(v) { v = v.trim(); if (v.includes("@")) return v.toLowerCase(); const { data } = await sb.rpc("email_for_login", { p_login: v }); return data || null; }
+async function usernameError(u, mine) { if (!u) return ""; if (!USER_RE.test(u)) return "Username: 3–30 characters, lowercase letters, numbers, dot, dash or underscore."; if (u === mine) return ""; const { data } = await sb.rpc("username_available", { p_username: u }); return data === false ? "That username is already taken." : ""; }
 const one = (x) => (Array.isArray(x) ? x[0] : x) || null;
 const priceOr = (n, cur, quote = "On quote") => (n == null || +n === 0 ? quote : money(n, cur));
 function applyCoupon(price, c, part) {
@@ -34,7 +37,7 @@ function check(res) { if (res.error) throw res.error; return res.data; }
 function friendly(e) {
   const m = e?.message || String(e);
   if (/duplicate key.*slug/i.test(m)) return "That web address is already taken — choose another.";
-  if (/Invalid login/i.test(m)) return "Wrong email or password.";
+  if (/Invalid login/i.test(m)) return "Wrong email, username or password.";
   return m;
 }
 async function guard(fn) { try { return await fn(); } catch (e) { console.error(e); toast(friendly(e), true); } }
@@ -103,7 +106,7 @@ function authView(mode = "login", err = "") {
     <p>${signup ? "Use the email address your invitation was sent to." : "Sign in to manage your menus."}</p>
     ${err ? `<div class="err">${esc(err)}</div>` : ""}
     ${signup ? `<label class="field"><span>Your name</span><input type="text" name="name" required autocomplete="name"></label>` : ""}
-    <label class="field"><span>Email</span><input type="email" name="email" required autocomplete="email"></label>
+    <label class="field"><span>${signup ? "Email" : "Email or username"}</span><input type="${signup ? "email" : "text"}" name="email" required autocomplete="${signup ? "email" : "username"}" autocapitalize="none" spellcheck="false"></label>
     <label class="field"><span>Password</span><input type="password" name="password" required minlength="8" autocomplete="${signup ? "new-password" : "current-password"}"></label>
     <button class="btn primary" style="width:100%" type="submit">${signup ? "Create account" : "Sign in"}</button>
     ${!signup ? `<div class="switch"><button type="button" data-mode="reset">Forgot password?</button></div>` : ""}
@@ -114,7 +117,8 @@ function authView(mode = "login", err = "") {
   f.addEventListener("click", async (e) => {
     const m = e.target.closest("[data-mode]")?.dataset.mode; if (!m) return;
     if (m === "reset") {
-      const email = f.email.value.trim(); if (!email) return authView("login", "Type your email first, then tap “Forgot password?”.");
+      const login = f.email.value.trim(); if (!login) return authView("login", "Type your email or username first, then tap “Forgot password?”.");
+      const email = await resolveLogin(login); if (!email) return authView("login", "No account found with that username.");
       await sb.auth.resetPasswordForEmail(email, { redirectTo: location.href.split("#")[0] });
       return toast("Password reset email sent.");
     }
@@ -122,8 +126,10 @@ function authView(mode = "login", err = "") {
   });
   f.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const email = f.email.value.trim(), password = f.password.value;
-    if (!email || password.length < 8) return authView(mode, "Enter your email and a password of at least 8 characters.");
+    const login = f.email.value.trim(), password = f.password.value;
+    if (!login || password.length < 8) return authView(mode, signup ? "Enter your email and a password of at least 8 characters." : "Enter your email or username and your password.");
+    const email = signup ? login : await resolveLogin(login);
+    if (!email) return authView(mode, "Wrong username or password.");
     f.querySelector("button[type=submit]").disabled = true;
     const res = signup
       ? await sb.auth.signUp({ email, password, options: { data: { full_name: f.name.value.trim() }, emailRedirectTo: location.href.split("#")[0] } })
@@ -140,7 +146,8 @@ function setPasswordView(err = "") {
     <h1>${inv ? "Welcome to AR Menu" : "Choose a new password"}</h1>
     <p>${inv ? `You've been invited as <b>${esc(S.session.user.email)}</b>. Choose a password to open your restaurant dashboard.` : "Type your new password below."}</p>
     ${err ? `<div class="err">${esc(err)}</div>` : ""}
-    ${inv ? `<label class="field"><span>Your name</span><input type="text" name="name" autocomplete="name" value="${esc(S.me?.full_name || "")}"></label>` : ""}
+    ${inv ? `<label class="field"><span>Your name</span><input type="text" name="name" autocomplete="name" value="${esc(S.me?.full_name || "")}"></label>
+      <label class="field"><span>Username (optional)</span><input type="text" name="uname" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(S.me?.username || "")}" placeholder="e.g. bistro.atlas"><small>You can sign in with this or with your email.</small></label>` : ""}
     <label class="field"><span>Password</span><input type="password" name="pw" minlength="8" autocomplete="new-password" required></label>
     <label class="field"><span>Repeat password</span><input type="password" name="pw2" minlength="8" autocomplete="new-password" required></label>
     <button class="btn primary" style="width:100%">${inv ? "Open my dashboard" : "Save password"}</button></form></div>`;
@@ -148,9 +155,10 @@ function setPasswordView(err = "") {
   f.onsubmit = async (e) => { e.preventDefault();
     if (f.pw.value.length < 8) return setPasswordView("Use at least 8 characters.");
     if (f.pw.value !== f.pw2.value) return setPasswordView("The two passwords don't match.");
+    const uname = inv ? f.uname.value.trim().toLowerCase() : ""; const uerr = await usernameError(uname, S.me?.username); if (uerr) return setPasswordView(uerr);
     f.querySelector("button").disabled = true;
     const { error } = await sb.auth.updateUser({ password: f.pw.value }); if (error) return setPasswordView(friendly(error));
-    if (inv && f.name.value.trim()) await sb.from("profiles").update({ full_name: f.name.value.trim() }).eq("id", S.session.user.id);
+    if (inv) await sb.from("profiles").update({ full_name: f.name.value.trim() || S.me?.full_name || null, username: uname || S.me?.username || null }).eq("id", S.session.user.id);
     S.needPw = null; await loadMe(); toast("Password saved."); location.hash = "#/"; route();
   };
 }
@@ -300,9 +308,8 @@ function restaurantForm(r = null, preset = {}) {
     try {
       if (isSuper()) {
         const email = f.owner_email.value.trim().toLowerCase();
-        row.owner_email = email || null;
-        if (email) { const p = (await sb.from("profiles").select("id").ilike("email", email).maybeSingle()).data; row.owner_id = p?.id || null; }
-        else if (!edit) row.owner_id = S.me.id;
+        row.owner_email = email || null;   // the database links the matching account automatically
+        if (!email && !edit) row.owner_id = S.me.id;
       }
       let saved;
       if (edit) saved = check(await sb.from("restaurants").update(row).eq("id", r.id).select().single());
@@ -542,8 +549,9 @@ function statsTab(r, items, L, vis = []) {
 async function usersView() {
   const users = check(await sb.from("profiles").select("*, restaurants:restaurants!restaurants_owner_id_fkey(name)").order("created_at"));
   app.innerHTML = shell(`<div class="head"><div><h1>Users</h1><p>${users.length} account${users.length === 1 ? "" : "s"}. To add an owner, create their restaurant with their email: they get access as soon as they sign up.</p></div></div>
-    <div class="card scroll"><table><thead><tr><th>User</th><th>Role</th><th>Restaurants</th><th>Status</th><th></th></tr></thead><tbody>
+    <div class="card scroll"><table><thead><tr><th>User</th><th>Username</th><th>Role</th><th>Restaurants</th><th>Status</th><th></th></tr></thead><tbody>
     ${users.map((u) => `<tr><td><b>${esc(u.full_name || "—")}</b><br><span class="muted" style="font-size:13px">${esc(u.email)}</span></td>
+      <td><input type="text" data-uname="${u.id}" data-old="${esc(u.username || "")}" value="${esc(u.username || "")}" placeholder="—" autocapitalize="none" spellcheck="false" style="min-height:36px;width:150px;font-size:14px"></td>
       <td><select data-role="${u.id}" ${u.id === S.me.id ? "disabled" : ""}><option value="owner" ${u.role === "owner" ? "selected" : ""}>Owner</option><option value="super_admin" ${u.role === "super_admin" ? "selected" : ""}>Super admin</option></select></td>
       <td>${(u.restaurants || []).map((x) => esc(x.name)).join(", ") || `<span class="muted">—</span>`}</td>
       <td>${u.disabled ? `<span class="pill red">Disabled</span>` : `<span class="pill green">Active</span>`}</td>
@@ -552,6 +560,13 @@ async function usersView() {
   const upd = (id, patch, msg) => guard(async () => { check(await sb.from("profiles").update(patch).eq("id", id)); toast(msg); });
   app.querySelectorAll("[data-role]").forEach((s) => (s.onchange = () => upd(s.dataset.role, { role: s.value }, "Role updated.")));
   app.querySelectorAll("[data-toggle]").forEach((b) => (b.onclick = async () => { await upd(b.dataset.toggle, { disabled: b.dataset.to === "true" }, "Updated."); route(); }));
+  app.querySelectorAll("[data-uname]").forEach((i) => (i.onchange = async () => {
+    const u = i.value.trim().toLowerCase(); i.value = u;
+    if (u && !USER_RE.test(u)) { i.value = i.dataset.old; return toast("Username: 3–30 characters, lowercase letters, numbers, dot, dash or underscore.", true); }
+    const { error } = await sb.from("profiles").update({ username: u || null }).eq("id", i.dataset.uname);
+    if (error) { i.value = i.dataset.old; return toast(/duplicate|unique/i.test(error.message) ? "That username is already taken." : friendly(error), true); }
+    i.dataset.old = u; toast("Username saved.");
+  }));
 }
 
 /* ---------- plans (super admin) ---------- */
@@ -655,6 +670,7 @@ async function accountView() {
   app.innerHTML = shell(`<div class="head"><div><h1>Account</h1></div></div>
     <div class="grid2"><form class="card" id="af"><h3 style="margin-bottom:14px">Profile</h3>
       <label class="field"><span>Name</span><input type="text" name="full_name" value="${esc(S.me.full_name || "")}"></label>
+      <label class="field"><span>Username</span><input type="text" name="username" value="${esc(S.me.username || "")}" autocapitalize="none" spellcheck="false" placeholder="e.g. bistro.atlas"><small>Sign in with your username or your email.</small></label>
       <label class="field"><span>Email</span><input type="email" value="${esc(S.me.email || "")}" disabled></label>
       <button class="btn primary">Save</button></form>
     <div class="card"><h3 style="margin-bottom:14px">${isSuper() ? "Role" : "Plan"}</h3>
@@ -663,7 +679,10 @@ async function accountView() {
           ${s1 ? `<p class="muted" style="margin:2px 0">Setup: ${esc(priceOr(s1.setup_price, s1.currency, "—"))} · Monthly: ${esc(priceOr(s1.monthly_price, s1.currency, "—"))} · ${esc(s1.status)}</p>` : ""}</div>`; }).join("")
         : `<p class="muted">No restaurant yet.</p>`}
       <form id="pwf" style="margin-top:18px"><label class="field"><span>New password</span><input type="password" name="pw" minlength="8" autocomplete="new-password"></label><button class="btn">Change password</button></form></div></div>`, "account");
-  document.getElementById("af").onsubmit = (e) => { e.preventDefault(); guard(async () => { check(await sb.from("profiles").update({ full_name: e.target.full_name.value.trim() }).eq("id", S.me.id)); S.me.full_name = e.target.full_name.value.trim(); toast("Saved."); }); };
+  document.getElementById("af").onsubmit = (e) => { e.preventDefault(); guard(async () => {
+    const f = e.target, u = f.username.value.trim().toLowerCase(), err = await usernameError(u, S.me.username); if (err) return toast(err, true);
+    check(await sb.from("profiles").update({ full_name: f.full_name.value.trim(), username: u || null }).eq("id", S.me.id));
+    S.me.full_name = f.full_name.value.trim(); S.me.username = u || null; f.username.value = u; toast("Saved."); }); };
   document.getElementById("pwf").onsubmit = (e) => { e.preventDefault(); const pw = e.target.pw.value; if (pw.length < 8) return toast("Use at least 8 characters.", true);
     guard(async () => { check(await sb.auth.updateUser({ password: pw })); e.target.reset(); toast("Password changed."); }); };
 }

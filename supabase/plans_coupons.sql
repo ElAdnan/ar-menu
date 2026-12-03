@@ -128,3 +128,24 @@ alter table public.leads add column if not exists coupon_code text check (length
 
 notify pgrst, 'reload schema';
 select name, includes_ordering, setup_price, price_month from public.plans order by position;
+
+-- ── Usernames + automatic owner linking (added later) ──
+alter table public.profiles add column if not exists username text unique check (username is null or username ~ '^[a-z0-9._-]{3,30}$');
+create or replace function public.email_for_login(p_login text) returns text language sql stable security definer set search_path = public as $$
+  select case when position('@' in p_login) > 0 then lower(trim(p_login)) else (select email from public.profiles where username = lower(trim(p_login)) and not disabled) end; $$;
+grant execute on function public.email_for_login(text) to anon, authenticated;
+create or replace function public.username_available(p_username text) returns boolean language sql stable security definer set search_path = public as $$
+  select not exists (select 1 from public.profiles where username = lower(trim(p_username)) and id <> coalesce(auth.uid(), '00000000-0000-0000-0000-000000000000'::uuid)); $$;
+grant execute on function public.username_available(text) to anon, authenticated;
+create or replace function public.link_owner() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.owner_email is not null then
+    new.owner_email := lower(trim(new.owner_email));
+    if new.owner_id is null or (tg_op = 'UPDATE' and new.owner_email is distinct from old.owner_email) then
+      select id into new.owner_id from public.profiles where lower(email) = new.owner_email limit 1;
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists link_owner on public.restaurants;
+create trigger link_owner before insert or update on public.restaurants for each row execute function public.link_owner();
