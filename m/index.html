@@ -75,6 +75,10 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ghostb{height:46px;border-radius:14px;border:1px solid var(--line)}
 .oerr{background:#c0392b33;border:1px solid #c0392b;border-radius:10px;padding:8px 12px;font-size:14px}
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0}.steps i{height:6px;border-radius:3px;background:#ffffff22}.steps i.on{background:var(--accent)}
+.obanner{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);z-index:9;width:min(92vw,420px);padding:14px 18px;border-radius:18px;background:var(--accent);color:#fff;font:600 16px Outfit,sans-serif;text-align:center;box-shadow:0 16px 40px #0008;pointer-events:auto;animation:drop .45s cubic-bezier(.2,1.4,.4,1)}
+.obanner small{display:block;font-weight:400;opacity:.9;font-size:13px}
+@keyframes drop{from{transform:translate(-50%,-140%)}}
+.sound{display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;opacity:.85;min-height:40px}
 .bignum{font:700 54px Fraunces,serif;line-height:1;text-align:center}
 .splash{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:16px;padding:30px;background:radial-gradient(circle at 50% 30%,#4a2e1f,#120b07 75%)}
 .splash.gone{display:none}
@@ -113,6 +117,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
     <button class="toggle" id="toggle"></button>
     <div class="nav"><button class="arrow" id="prev" aria-label="Previous">‹</button><div class="dots" id="dots"></div><button class="arrow" id="next" aria-label="Next">›</button></div>
   </div>
+  <button class="obanner" id="obanner" hidden></button>
   <div class="sheet" id="cart" hidden><div class="panel" id="cartP"></div></div>
 </div>
 <div class="mode" id="mode"></div>
@@ -132,9 +137,9 @@ import {SUPABASE_URL,SUPABASE_ANON_KEY} from '../config.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 {
 const T={
- en:{add:"Add to order",added:"In your order",yours:"Your order",table:"Table",tablePh:"Table number",note:"Note for the kitchen",notePh:"Allergies, cooking…",linePh:"Note for this dish (optional)",send:"Send order",sending:"Sending…",total:"Total",cempty:"Your order is empty. Add dishes from the menu.",keep:"Keep browsing",sent:"Order sent!",num:"Order number",st_new:"Received",st_preparing:"Being prepared",st_ready:"Ready",st_served:"Served — enjoy!",st_cancelled:"Cancelled — please ask the staff",again:"New order",pay:"You pay at the table or at the counter.",track:"Follow my order",empty:"No dishes in this menu yet.",scan:"Real 3D scan",sub:"Restaurant & Café · Table 7",s1:"Your menu, on your table",s2:"Point your camera at the table. Each dish appears life-size — swipe to see the next one.",go:"Open the camera",more:"Details",less:"Less",order:"Order from the table — coming soon",all:"All",findXR:"Move your phone slowly over the table…",tapXR:"Tap the table to serve the dish",swipe:"Swipe left or right for more dishes",kcal:"kcal",loading:"Loading dishes…",m1:"Live AR · tracked on your table",m2:"Camera view · tilt your phone to look around",m3:"Preview · camera opens on the hosted version"},
- fr:{add:"Ajouter à la commande",added:"Dans votre commande",yours:"Votre commande",table:"Table",tablePh:"Numéro de table",note:"Note pour la cuisine",notePh:"Allergies, cuisson…",linePh:"Note pour ce plat (facultatif)",send:"Envoyer la commande",sending:"Envoi…",total:"Total",cempty:"Votre commande est vide. Ajoutez des plats depuis le menu.",keep:"Continuer",sent:"Commande envoyée !",num:"Numéro de commande",st_new:"Reçue",st_preparing:"En préparation",st_ready:"Prête",st_served:"Servie — bon appétit !",st_cancelled:"Annulée — demandez au personnel",again:"Nouvelle commande",pay:"Le paiement se fait à table ou au comptoir.",track:"Suivre ma commande",empty:"Aucun plat dans ce menu pour le moment.",scan:"Vrai scan 3D",sub:"Restaurant & Café · Table 7",s1:"Votre menu, sur votre table",s2:"Pointez la caméra vers la table. Chaque plat apparaît en taille réelle — glissez pour voir le suivant.",go:"Ouvrir la caméra",more:"Détails",less:"Moins",order:"Commander depuis la table — bientôt",all:"Tout",findXR:"Balayez lentement la table avec le téléphone…",tapXR:"Touchez la table pour servir le plat",swipe:"Glissez à gauche ou à droite pour d’autres plats",kcal:"kcal",loading:"Chargement des plats…",m1:"AR en direct · ancré sur votre table",m2:"Vue caméra · inclinez le téléphone",m3:"Aperçu · la caméra s’ouvre sur la version hébergée"},
- ar:{add:"أضف إلى الطلب",added:"في طلبك",yours:"طلبك",table:"الطاولة",tablePh:"رقم الطاولة",note:"ملاحظة للمطبخ",notePh:"حساسية، درجة الطهي…",linePh:"ملاحظة لهذا الطبق (اختياري)",send:"أرسل الطلب",sending:"جارٍ الإرسال…",total:"المجموع",cempty:"طلبك فارغ. أضف أطباقًا من القائمة.",keep:"متابعة التصفح",sent:"تم إرسال الطلب!",num:"رقم الطلب",st_new:"تم الاستلام",st_preparing:"قيد التحضير",st_ready:"جاهز",st_served:"تم التقديم — بالهناء!",st_cancelled:"أُلغي — يرجى سؤال النادل",again:"طلب جديد",pay:"الدفع على الطاولة أو عند الصندوق.",track:"تتبع طلبي",empty:"لا توجد أطباق في هذه القائمة بعد.",scan:"مسح ثلاثي الأبعاد حقيقي",sub:"مطعم ومقهى · طاولة 7",s1:"قائمتك على طاولتك",s2:"وجّه الكاميرا نحو الطاولة. يظهر كل طبق بحجمه الحقيقي — اسحب لرؤية الطبق التالي.",go:"افتح الكاميرا",more:"التفاصيل",less:"أقل",order:"الطلب من الطاولة — قريبًا",all:"الكل",findXR:"حرّك هاتفك ببطء فوق الطاولة…",tapXR:"المس الطاولة لتقديم الطبق",swipe:"اسحب يمينًا أو يسارًا لأطباق أخرى",kcal:"سعرة",loading:"جارٍ تحميل الأطباق…",m1:"واقع معزز مباشر",m2:"عرض الكاميرا · أمِل هاتفك",m3:"معاينة · تُفتح الكاميرا في النسخة المستضافة"}
+ en:{ping_preparing:"Your order is being prepared 👨‍🍳",ping_ready:"Your order is ready!",ping_served:"Enjoy your meal!",ping_cancelled:"Your order was cancelled",tapclose:"Tap to see your order",sOn:"Sound alerts on",sOff:"Sound alerts off",add:"Add to order",added:"In your order",yours:"Your order",table:"Table",tablePh:"Table number",note:"Note for the kitchen",notePh:"Allergies, cooking…",linePh:"Note for this dish (optional)",send:"Send order",sending:"Sending…",total:"Total",cempty:"Your order is empty. Add dishes from the menu.",keep:"Keep browsing",sent:"Order sent!",num:"Order number",st_new:"Received",st_preparing:"Being prepared",st_ready:"Ready",st_served:"Served — enjoy!",st_cancelled:"Cancelled — please ask the staff",again:"New order",pay:"You pay at the table or at the counter.",track:"Follow my order",empty:"No dishes in this menu yet.",scan:"Real 3D scan",sub:"Restaurant & Café · Table 7",s1:"Your menu, on your table",s2:"Point your camera at the table. Each dish appears life-size — swipe to see the next one.",go:"Open the camera",more:"Details",less:"Less",order:"Order from the table — coming soon",all:"All",findXR:"Move your phone slowly over the table…",tapXR:"Tap the table to serve the dish",swipe:"Swipe left or right for more dishes",kcal:"kcal",loading:"Loading dishes…",m1:"Live AR · tracked on your table",m2:"Camera view · tilt your phone to look around",m3:"Preview · camera opens on the hosted version"},
+ fr:{ping_preparing:"Votre commande est en préparation 👨‍🍳",ping_ready:"Votre commande est prête !",ping_served:"Bon appétit !",ping_cancelled:"Votre commande a été annulée",tapclose:"Touchez pour voir votre commande",sOn:"Alertes sonores activées",sOff:"Alertes sonores désactivées",add:"Ajouter à la commande",added:"Dans votre commande",yours:"Votre commande",table:"Table",tablePh:"Numéro de table",note:"Note pour la cuisine",notePh:"Allergies, cuisson…",linePh:"Note pour ce plat (facultatif)",send:"Envoyer la commande",sending:"Envoi…",total:"Total",cempty:"Votre commande est vide. Ajoutez des plats depuis le menu.",keep:"Continuer",sent:"Commande envoyée !",num:"Numéro de commande",st_new:"Reçue",st_preparing:"En préparation",st_ready:"Prête",st_served:"Servie — bon appétit !",st_cancelled:"Annulée — demandez au personnel",again:"Nouvelle commande",pay:"Le paiement se fait à table ou au comptoir.",track:"Suivre ma commande",empty:"Aucun plat dans ce menu pour le moment.",scan:"Vrai scan 3D",sub:"Restaurant & Café · Table 7",s1:"Votre menu, sur votre table",s2:"Pointez la caméra vers la table. Chaque plat apparaît en taille réelle — glissez pour voir le suivant.",go:"Ouvrir la caméra",more:"Détails",less:"Moins",order:"Commander depuis la table — bientôt",all:"Tout",findXR:"Balayez lentement la table avec le téléphone…",tapXR:"Touchez la table pour servir le plat",swipe:"Glissez à gauche ou à droite pour d’autres plats",kcal:"kcal",loading:"Chargement des plats…",m1:"AR en direct · ancré sur votre table",m2:"Vue caméra · inclinez le téléphone",m3:"Aperçu · la caméra s’ouvre sur la version hébergée"},
+ ar:{ping_preparing:"طلبك قيد التحضير 👨‍🍳",ping_ready:"طلبك جاهز!",ping_served:"بالهناء والشفاء!",ping_cancelled:"تم إلغاء طلبك",tapclose:"المس لرؤية طلبك",sOn:"التنبيهات الصوتية مفعلة",sOff:"التنبيهات الصوتية متوقفة",add:"أضف إلى الطلب",added:"في طلبك",yours:"طلبك",table:"الطاولة",tablePh:"رقم الطاولة",note:"ملاحظة للمطبخ",notePh:"حساسية، درجة الطهي…",linePh:"ملاحظة لهذا الطبق (اختياري)",send:"أرسل الطلب",sending:"جارٍ الإرسال…",total:"المجموع",cempty:"طلبك فارغ. أضف أطباقًا من القائمة.",keep:"متابعة التصفح",sent:"تم إرسال الطلب!",num:"رقم الطلب",st_new:"تم الاستلام",st_preparing:"قيد التحضير",st_ready:"جاهز",st_served:"تم التقديم — بالهناء!",st_cancelled:"أُلغي — يرجى سؤال النادل",again:"طلب جديد",pay:"الدفع على الطاولة أو عند الصندوق.",track:"تتبع طلبي",empty:"لا توجد أطباق في هذه القائمة بعد.",scan:"مسح ثلاثي الأبعاد حقيقي",sub:"مطعم ومقهى · طاولة 7",s1:"قائمتك على طاولتك",s2:"وجّه الكاميرا نحو الطاولة. يظهر كل طبق بحجمه الحقيقي — اسحب لرؤية الطبق التالي.",go:"افتح الكاميرا",more:"التفاصيل",less:"أقل",order:"الطلب من الطاولة — قريبًا",all:"الكل",findXR:"حرّك هاتفك ببطء فوق الطاولة…",tapXR:"المس الطاولة لتقديم الطبق",swipe:"اسحب يمينًا أو يسارًا لأطباق أخرى",kcal:"سعرة",loading:"جارٍ تحميل الأطباق…",m1:"واقع معزز مباشر",m2:"عرض الكاميرا · أمِل هاتفك",m3:"معاينة · تُفتح الكاميرا في النسخة المستضافة"}
 };
 let CATS=[],ITEMS=[],R=null;
 const sb=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
@@ -331,7 +336,9 @@ function renderCart(err=""){
       ${st==="cancelled"?"":`<div class="steps">${steps.map((_,i)=>`<i class="${i<k?"on":""}"></i>`).join("")}</div>`}
       <div style="text-align:center;font-size:18px;font-weight:600">${esc(t["st_"+st]||st)}</div>
       <div class="tot"><span>${esc(t.total)}</span><span>${esc(money(sentOrder.total))}</span></div><p style="margin:0;opacity:.75;font-size:14px;text-align:center">${esc(t.pay)}</p>
+      <button class="sound" id="sndt">${soundOn?"🔔":"🔕"} ${esc(soundOn?t.sOn:t.sOff)}</button>
       <button class="ghostb" id="keep">${esc(t.keep)}</button><button class="ghostb" id="again">${esc(t.again)}</button>`;
+    $("#sndt").onclick=()=>{soundOn=!soundOn;try{localStorage.setItem("arm-sound",soundOn?"on":"off")}catch{};armAudio();if(soundOn)chime("preparing");renderCart()};
     $("#keep").onclick=()=>$("#cart").hidden=true;
     $("#again").onclick=()=>{sentOrder=null;clearInterval(poll);try{sessionStorage.removeItem("arm-order-"+SLUG)}catch{}renderCart();updCart()};
     return;
@@ -352,7 +359,7 @@ function renderCart(err=""){
   $("#onote")&&($("#onote").oninput=e=>orderNote=e.target.value);
   $("#tin")&&($("#tin").oninput=e=>tableIn=e.target.value);
   $("#keep").onclick=()=>$("#cart").hidden=true;
-  $("#send")&&($("#send").onclick=async()=>{
+  $("#send")&&($("#send").onclick=async()=>{armAudio();
     if(!TABLE&&!tableIn.trim())return $("#tin").focus();
     const b=$("#send");b.disabled=true;b.textContent=t.sending;
     const {data,error}=await sb.rpc("place_order",{p_slug:SLUG,p_table:TABLE||tableIn.trim(),p_items:lines.map(l=>({item_id:l.it.id,qty:l.qty,note:l.note})),p_note:orderNote||null,p_lang:lang});
@@ -361,9 +368,29 @@ function renderCart(err=""){
     track();renderCart();updCart();renderCard();
   });
 }
+/* order status chimes: unlocked when the guest taps "Send order" (browsers only allow sound after a tap) */
+let actx=null,soundOn=true;try{soundOn=localStorage.getItem("arm-sound")!=="off"}catch{}
+function armAudio(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==="suspended")actx.resume();const b=actx.createBuffer(1,1,22050),s=actx.createBufferSource();s.buffer=b;s.connect(actx.destination);s.start(0)}catch{}}
+const TUNES={preparing:[[659,0],[880,.16]],ready:[[784,0],[988,.14],[1175,.28],[1568,.42],[1175,.7],[1568,.84]],served:[[880,0],[1109,.15],[1319,.3]],cancelled:[[440,0],[330,.25]]};
+function chime(st){
+  if(soundOn&&actx){try{if(actx.state==="suspended")actx.resume();const t0=actx.currentTime+.05;
+    (TUNES[st]||TUNES.preparing).forEach(([f,d])=>{for(const [mul,vol] of [[1,.32],[2,.08]]){const o=actx.createOscillator(),g=actx.createGain();o.type="sine";o.frequency.value=f*mul;o.connect(g);g.connect(actx.destination);
+      g.gain.setValueAtTime(.0001,t0+d);g.gain.exponentialRampToValueAtTime(vol,t0+d+.015);g.gain.exponentialRampToValueAtTime(.0001,t0+d+.55);o.start(t0+d);o.stop(t0+d+.6)}})}catch{}}
+  try{navigator.vibrate?.(st==="ready"?[250,120,250,120,400]:[180,100,180])}catch{}
+}
+function ping(st){
+  const t=T[lang],b=$("#obanner");chime(st);
+  b.innerHTML=`${esc(t["ping_"+st]||t["st_"+st]||st)}<small>#${sentOrder.number} · ${esc(t.tapclose)}</small>`;
+  b.style.background=st==="cancelled"?"#c0392b":st==="ready"?"var(--accent)":"#2a1a12";b.hidden=false;b.style.animation="none";void b.offsetWidth;b.style.animation="";
+  clearTimeout(ping.t);ping.t=setTimeout(()=>b.hidden=true,st==="ready"?15000:7000);
+  if(document.hidden){document.title=(t["ping_"+st]||"")+" · "+(R?.name||"");}
+}
+document.addEventListener("pointerdown",()=>{if(sentOrder&&!actx)armAudio()},{passive:true});
+$("#obanner").onclick=()=>{$("#obanner").hidden=true;$("#cart").hidden=false;renderCart()};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&R)document.title=R.name+" — Menu"});
 function track(){clearInterval(poll);poll=setInterval(async()=>{if(!sentOrder)return clearInterval(poll);const {data}=await sb.rpc("order_status",{p_id:sentOrder.id});
-  if(data&&data.status!==sentOrder.status){sentOrder.status=data.status;if(!$("#cart").hidden)renderCart();else{$("#cartBtn").animate?.([{transform:"scale(1)"},{transform:"scale(1.3)"},{transform:"scale(1)"}],{duration:500,iterations:2})}}
-  if(data&&["served","cancelled"].includes(data.status))clearInterval(poll)},8000)}
+  if(data&&data.status!==sentOrder.status){sentOrder.status=data.status;try{sessionStorage.setItem("arm-order-"+SLUG,JSON.stringify(sentOrder))}catch{}ping(data.status);if(!$("#cart").hidden)renderCart();else{$("#cartBtn").animate?.([{transform:"scale(1)"},{transform:"scale(1.3)"},{transform:"scale(1)"}],{duration:500,iterations:2})}}
+  if(data&&["served","cancelled"].includes(data.status))clearInterval(poll)},5000)}
 async function boot(){
   const fail=(m)=>{$("#sTitle").textContent=m;$("#sText").textContent="";$("#start").hidden=true};
   if(!SLUG)return fail("Scan the QR code on your table to open the menu.");
