@@ -600,14 +600,24 @@ async function ordersView(r) {
     box.querySelector("#testding").onclick = ding;
   };
   render();
-  const tick = setInterval(() => { if (!document.body.contains(box)) clearInterval(tick); else if (!box.querySelector("select:focus,input:focus")) render(); }, 60000);
+  const announce = (o) => {
+    ding(); toast(`New order #${o.number}${o.table_label ? " · table " + o.table_label : ""}`);
+    if ("Notification" in window && Notification.permission === "granted" && document.hidden) new Notification(`New order #${o.number}`, { body: `${o.table_label ? "Table " + o.table_label + " · " : ""}${money(o.total, o.currency)}` });
+  };
+  /* backup to the live connection: re-check every 10 s */
+  const tick = setInterval(async () => {
+    if (!document.body.contains(box)) return clearInterval(tick);
+    const { data } = await sb.from("orders").select("*").eq("restaurant_id", r.id).order("created_at", { ascending: false }).limit(200);
+    if (!data) return;
+    const known = new Set(orders.map((o) => o.id)), fresh = data.filter((o) => !known.has(o.id));
+    const changed = fresh.length || data.some((o) => { const k = orders.find((x) => x.id === o.id); return k && k.status !== o.status; });
+    orders = data; fresh.forEach(announce);
+    if (changed && !box.querySelector("select:focus,input:focus")) render();
+  }, 10000);
+  try { const { data } = await sb.auth.getSession(); if (data.session) sb.realtime.setAuth(data.session.access_token); } catch {}
   S.chan = sb.channel("orders-" + r.id)
     .on("postgres_changes", { event: "*", schema: "public", table: "orders", filter: `restaurant_id=eq.${r.id}` }, (p) => {
-      if (p.eventType === "INSERT") {
-        orders = [p.new, ...orders]; ding();
-        toast(`New order #${p.new.number}${p.new.table_label ? " · table " + p.new.table_label : ""}`);
-        if ("Notification" in window && Notification.permission === "granted" && document.hidden) new Notification(`New order #${p.new.number}`, { body: `${p.new.table_label ? "Table " + p.new.table_label + " · " : ""}${money(p.new.total, p.new.currency)}` });
-      } else if (p.eventType === "UPDATE") orders = orders.map((o) => (o.id === p.new.id ? p.new : o));
+      if (p.eventType === "INSERT") { if (orders.some((o) => o.id === p.new.id)) return; orders = [p.new, ...orders]; announce(p.new); } else if (p.eventType === "UPDATE") orders = orders.map((o) => (o.id === p.new.id ? p.new : o));
       else if (p.eventType === "DELETE") orders = orders.filter((o) => o.id !== p.old.id);
       if (!box.querySelector("select:focus,input:focus")) render();
     })
