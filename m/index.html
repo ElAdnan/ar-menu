@@ -272,7 +272,7 @@ $("#langs").addEventListener("click",e=>{const b=e.target.closest("button");if(b
 $("#recenter").onclick=()=>{qStart=null;userScale=1;if(current)current.scale.setScalar(1);if(mode==="xr"){placed=false;anchor.visible=false}};
 $("#spin").onclick=()=>{autoSpin=!autoSpin;$("#spin").style.background=autoSpin?"var(--accent)":""};
 $("#quick").onclick=async()=>{
-  try{await import("https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js");
+  try{await import("https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js");customElements.get("model-viewer").meshoptDecoderLocation="https://cdn.jsdelivr.net/npm/meshoptimizer@0.22.0/meshopt_decoder.js";
     let mv=$("#qlmv");if(!mv){mv=document.createElement("model-viewer");mv.id="qlmv";mv.setAttribute("ar","");mv.setAttribute("ar-modes","quick-look scene-viewer");mv.style.cssText="position:fixed;width:1px;height:1px;opacity:0";document.body.appendChild(mv)}
     const u=list()[idx]?.url;if(!u)return;mv.src=u;
     await new Promise(r=>mv.addEventListener("load",r,{once:true}));mv.activateAR();

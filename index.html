@@ -1,299 +1,437 @@
 <!DOCTYPE html>
-<html lang="en" dir="ltr">
+<html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>AR Menu Demo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AR Menu — Votre menu en réalité augmentée</title>
+<meta name="description" content="Vos clients scannent le QR code, et chaque plat apparaît en 3D, en taille réelle, sur leur table. Sans application. Français, anglais, arabe.">
+<meta property="og:title" content="AR Menu — Le menu qui se pose sur la table">
+<meta property="og:description" content="Menus en réalité augmentée pour restaurants et cafés. Sans application.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Outfit:wght@400;500;600&family=Noto+Kufi+Arabic:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;0,9..144,800;1,9..144,500&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+<script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js"></script>
+<script type="module">customElements.whenDefined("model-viewer").then(()=>{customElements.get("model-viewer").meshoptDecoderLocation="https://cdn.jsdelivr.net/npm/meshoptimizer@0.22.0/meshopt_decoder.js"});</script>
 <style>
-/* VOICE: warm restaurant host — appetising, almost no chrome; the dish is the star.
-   IDEA: the waiter sets each dish down on your real table; you swipe to bring the next one.
-   PICTURE: live camera full-bleed with a life-size 3D dish sitting on the table, soft contact shadow.
-   COLOUR and TYPE: espresso glass panels, crema text, mint #2f9e6b accent; Fraunces, Outfit, Noto Kufi Arabic.
-   LAYOUT: brand + language top, category chips, dish on table centre, info card + swipe controls bottom. */
-:root{color-scheme:dark;--ink:#fff8ef;--glass:rgba(28,18,12,.58);--line:rgba(255,240,220,.2);--accent:#2f9e6b;--crema:#f3e6d3;--esp:#2a1a12}
-*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:#120b07;color:var(--ink);font:16px/1.5 Outfit,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
-[dir=rtl] body{font-family:"Noto Kufi Arabic",Outfit,sans-serif}
-h1,h2,h3{font-family:Fraunces,Georgia,serif;margin:0;line-height:1.05;text-wrap:balance}
-[dir=rtl] :is(h1,h2,h3){font-family:"Noto Kufi Arabic",serif}
-button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-#cam,#gl{position:fixed;inset:0;width:100%;height:100%}
-#cam{object-fit:cover;display:none}.live #cam{display:block}
-#gl{touch-action:none}
-.glass{background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3)}
-#ui{position:fixed;inset:0;display:flex;flex-direction:column;padding:max(14px,env(safe-area-inset-top)) 0 max(26px,calc(env(safe-area-inset-bottom) + 18px));pointer-events:none}
-#ui>*{pointer-events:auto}
-.top{display:flex;align-items:center;gap:10px;padding:0 16px}
-.brand{flex:1;text-shadow:0 1px 8px #0008}.brand h1{font-size:23px}.brand small{opacity:.85;font-size:13px}
-.langs{display:flex;border-radius:999px;padding:3px}
-.langs button{min-width:40px;height:36px;border-radius:999px;font-size:14px;font-weight:600}
-.langs button[aria-pressed=true]{background:var(--crema);color:var(--esp)}
-.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 16px;scrollbar-width:none}
-.chips::-webkit-scrollbar{display:none}
-.chips button{flex:none;height:38px;padding:0 15px;border-radius:999px;font-weight:500;white-space:nowrap}
-.chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent)}
-.mid{flex:1;pointer-events:none;touch-action:none;display:flex;align-items:flex-start;justify-content:center}
-.hint{margin-top:8px;font-size:14px;padding:8px 14px;border-radius:999px;display:none}
-.hint.on{display:block}
-.tools{position:absolute;inset-inline-end:14px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px}
-.tools button{width:46px;height:46px;border-radius:50%;display:grid;place-items:center}
-.tools svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.card{margin:0 14px;border-radius:24px;padding:14px 16px 12px;display:grid;gap:6px;text-align:start;max-width:520px;width:calc(100% - 28px);align-self:center}
-.scan{justify-self:start;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--accent)}
-.row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
-.card h2{font-size:24px}.price{font-weight:600;white-space:nowrap;color:var(--crema);font-size:17px}
-.card p{margin:0;font-size:14px;opacity:.88;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.card.open p{-webkit-line-clamp:unset}
-.more{display:none;gap:10px}.card.open .more{display:grid}
-.facts{display:flex;flex-wrap:wrap;gap:6px}.facts span{font-size:12.5px;padding:4px 11px;border-radius:999px;border:1px solid var(--line)}
-.order{height:46px;border-radius:14px;background:#ffffff14;border:1px dashed var(--line);font-weight:600;opacity:.8}
-.nav{display:flex;align-items:center;gap:12px;margin-top:4px}
-.nav button.arrow{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);font-size:20px;flex:none}
-.dots{flex:1;display:flex;gap:6px;justify-content:center}
-.dots i{width:7px;height:7px;border-radius:50%;background:#fff5;transition:width .25s}.dots i.on{background:#fff;width:18px;border-radius:4px}
-.toggle{font-size:13px;opacity:.8;text-decoration:underline;justify-self:start}
-.splash{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:16px;padding:30px;background:radial-gradient(circle at 50% 30%,#4a2e1f,#120b07 75%)}
-.splash.gone{display:none}
-.splash h2{font-size:clamp(32px,9vw,50px)}.splash p{max-width:32ch;opacity:.85;margin:0}
-.splash svg{width:120px;height:120px}
-.cta{height:54px;padding:0 34px;border-radius:16px;background:var(--accent);font-weight:600;font-size:17px}
-.load{font-size:13px;opacity:.7;min-height:1.5em}
-.mode{position:fixed;bottom:4px;left:50%;transform:translateX(-50%);font-size:11px;opacity:.55;white-space:nowrap;pointer-events:none}
-@media(prefers-reduced-motion:reduce){.dots i{transition:none}}
+/* VOICE: a confident restaurateur's friend — warm, appetising, a little theatrical; never techy.
+   IDEA: the page is a dinner service — the hero is a phone held over a real table where the dish lands.
+   PICTURE: a live 3D pizza (the real scan) on a lit wooden table inside a phone, with floating menu tags.
+   COLOUR and TYPE: espresso #1c120c, crema #f6ecdd, saffron #ff7a2f accent, mint #2fb37a for "live"; Fraunces display, Outfit body.
+   LAYOUT: dark hero → light editorial sections → interactive try-it → pricing → dark closing band. */
+:root{--esp:#1c120c;--esp2:#2a1b12;--crema:#f6ecdd;--paper:#fbf6ee;--ink:#22160f;--soft:#6f5d4f;--saff:#ff7a2f;--saff2:#ffb067;--mint:#2fb37a;--line:#e8dccb}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:80px}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 Outfit,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;margin:0;line-height:1.04;letter-spacing:-.01em;text-wrap:balance}
+p{margin:0}
+a{color:inherit}
+img{max-width:100%}
+.wrap{max-width:1200px;margin:0 auto;padding:0 max(20px,4vw)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:0 24px;border-radius:999px;font-weight:600;text-decoration:none;border:0;cursor:pointer;font:600 16px Outfit,sans-serif;transition:transform .2s,box-shadow .2s;white-space:nowrap}
+.btn:hover{transform:translateY(-2px)}
+.btn.hot{background:var(--saff);color:#1c0d03;box-shadow:0 10px 30px #ff7a2f55}
+.btn.ghost{background:#ffffff14;color:var(--crema);border:1px solid #ffffff33}
+.btn.dark{background:var(--esp);color:var(--crema)}
+.btn:focus-visible,a:focus-visible,button:focus-visible{outline:3px solid var(--saff2);outline-offset:3px}
+
+/* nav */
+.nav{position:fixed;inset:0 0 auto;z-index:20;transition:background .3s,box-shadow .3s}
+.nav.solid{background:#1c120ce8;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 1px 0 #ffffff14}
+.nav .wrap{display:flex;align-items:center;gap:18px;height:72px;color:var(--crema)}
+.logo{font:800 22px Fraunces,serif;text-decoration:none;display:flex;align-items:center;gap:10px}
+.logo i{width:30px;height:30px;border-radius:9px;background:conic-gradient(from 200deg,var(--saff),var(--saff2),var(--mint),var(--saff));display:grid;place-items:center;font-style:normal;color:var(--esp);font-size:16px}
+.nav .links{display:flex;gap:24px;margin-left:auto;font-size:15px}
+.nav .links a{text-decoration:none;opacity:.8}.nav .links a:hover{opacity:1}
+.lang{display:flex;border:1px solid #ffffff33;border-radius:999px;padding:3px}
+.lang button{border:0;background:none;color:var(--crema);font:600 13px Outfit;padding:6px 10px;border-radius:999px;cursor:pointer}
+.lang button[aria-pressed=true]{background:var(--crema);color:var(--esp)}
+.nav .login{font-size:15px;text-decoration:none;opacity:.85}
+@media(max-width:900px){.nav .links{display:none}.nav .login{margin-left:auto}}
+@media(max-width:480px){.nav .login{display:none}.lang{margin-left:auto}}
+
+/* hero */
+.hero{position:relative;background:radial-gradient(ellipse 80% 70% at 75% 40%,#5a341d 0%,transparent 60%),radial-gradient(ellipse 60% 60% at 10% 90%,#3a2214,transparent 70%),var(--esp);color:var(--crema);padding:130px 0 90px;overflow:hidden}
+.hero::after{content:"";position:absolute;inset:auto 0 0;height:120px;background:linear-gradient(transparent,#1c120c)}
+.hero .wrap{display:grid;grid-template-columns:1.05fr .95fr;gap:40px;align-items:center;position:relative;z-index:1}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--saff2);background:#ff7a2f1c;border:1px solid #ff7a2f44;padding:6px 14px;border-radius:999px}
+.eyebrow b{width:8px;height:8px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 0 #2fb37a;animation:pulse 2s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 10px #2fb37a00}}
+.hero h1{font-size:clamp(42px,6.4vw,82px);font-weight:800;margin:22px 0 22px}
+.hero h1 em{font-style:italic;font-weight:500;color:var(--saff2)}
+.hero .lead{font-size:clamp(17px,1.6vw,20px);max-width:33em;opacity:.85}
+.hero .ctas{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
+.ticks{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:30px;font-size:14px;opacity:.8}
+.ticks span::before{content:"✓";color:var(--mint);font-weight:700;margin-right:7px}
+
+.stage{position:relative;height:min(640px,72vh);min-height:520px}
+.phone{position:absolute;left:50%;top:50%;width:min(320px,74vw);aspect-ratio:9/19;transform:translate(-50%,-50%) rotate(-4deg);border-radius:46px;background:#0b0705;padding:12px;box-shadow:0 0 0 2px #3b2a20,0 50px 90px #000a,inset 0 0 0 1px #ffffff1a}
+.screen{position:relative;width:100%;height:100%;border-radius:36px;overflow:hidden;background:
+  radial-gradient(ellipse 70% 40% at 50% 64%,#ffd9a6aa,transparent 70%),
+  linear-gradient(180deg,#2e1c12 0 30%,transparent 30%),
+  repeating-linear-gradient(90deg,#7a4d2d 0 26px,#6c4327 26px 30px,#83552f 30px 58px,#704529 58px 62px)}
+.screen::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#0009 0,#0000 22%,#0000 70%,#000a)}
+.screen model-viewer{position:absolute;inset:18% 0 26%;width:100%;height:auto;--poster-color:transparent;background:transparent}
+.notch{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:92px;height:26px;border-radius:20px;background:#0b0705;z-index:3}
+.scr-top{position:absolute;top:46px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:center;z-index:2;font-size:12px}
+.scr-top b{font:700 16px Fraunces,serif}
+.scr-top span{background:#ffffff26;padding:4px 10px;border-radius:999px;backdrop-filter:blur(6px)}
+.scr-card{position:absolute;left:12px;right:12px;bottom:14px;z-index:2;background:#1c120cb8;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid #ffffff22;border-radius:20px;padding:12px 14px;font-size:12px}
+.scr-card .r{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.scr-card b{font:700 16px Fraunces,serif}
+.scr-card .tag{display:inline-block;background:var(--mint);color:#04140c;font-weight:700;font-size:10px;padding:2px 8px;border-radius:999px;margin-bottom:6px}
+.scr-dots{display:flex;gap:5px;justify-content:center;margin-top:8px}.scr-dots i{width:6px;height:6px;border-radius:50%;background:#fff6}.scr-dots i.on{width:16px;border-radius:3px;background:#fff}
+.float{position:absolute;z-index:4;background:var(--crema);color:var(--ink);border-radius:18px;padding:12px 16px;box-shadow:0 20px 40px #0008;font-size:14px;animation:bob 6s ease-in-out infinite}
+.float b{display:block;font:700 18px Fraunces,serif}
+.float.f1{top:10%;left:0}.float.f2{bottom:16%;right:-2%;animation-delay:-2s}.float.f3{top:44%;right:-4%;animation-delay:-4s;background:var(--saff);color:#1c0d03}
+.float small{color:var(--soft)}.float.f3 small{color:#4a1e05}
+@keyframes bob{50%{transform:translateY(-12px)}}
+.qr{position:absolute;bottom:4%;left:0;z-index:4;background:#fff;border-radius:18px;padding:10px;display:grid;gap:6px;justify-items:center;text-align:center;box-shadow:0 20px 40px #0008;color:var(--ink);font-size:12px;line-height:1.3;width:128px;transform:rotate(-3deg)}
+.qr img{width:104px;height:104px}
+@media(max-width:980px){.hero .wrap{grid-template-columns:1fr}.stage{height:600px;min-height:0}.hero{padding-top:110px}}
+@media(max-width:600px){.float.f1{left:-2%}.float.f3{right:-2%}.qr{display:none}.stage{height:560px}}
+@media(hover:none){.qr{display:none}}
+
+/* sections */
+section{padding:clamp(70px,9vw,120px) 0}
+.kicker{font-size:14px;font-weight:600;color:var(--saff);margin-bottom:12px}
+.h2{font-size:clamp(34px,4.6vw,58px);font-weight:700;max-width:16em}
+.sub{font-size:19px;color:var(--soft);max-width:36em;margin-top:18px}
+.strip{background:var(--esp);color:var(--crema);padding:0 0 46px}
+.strip .wrap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;border-top:1px solid #ffffff1f;padding-top:30px}
+.strip b{display:block;font:700 clamp(24px,3vw,34px) Fraunces,serif;color:var(--saff2)}
+.strip span{font-size:14px;opacity:.75}
+@media(max-width:700px){.strip .wrap{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.why{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;margin-top:50px}
+.why article{background:#fff;border:1px solid var(--line);border-radius:26px;padding:30px;position:relative;overflow:hidden}
+.why article .n{font:800 64px Fraunces,serif;color:#f3e3cf;position:absolute;right:20px;top:6px;line-height:1}
+.why h3{font-size:24px;margin:8px 0 10px;position:relative}
+.why p{color:var(--soft);position:relative}
+.why svg{width:46px;height:46px;position:relative}
+@media(max-width:900px){.why{grid-template-columns:1fr}}
+
+.steps{background:var(--crema)}
+.steplist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px;margin-top:56px;counter-reset:s}
+.step{position:relative;padding-top:74px}
+.step::before{counter-increment:s;content:counter(s);position:absolute;top:0;left:0;width:56px;height:56px;border-radius:50%;background:var(--esp);color:var(--saff2);display:grid;place-items:center;font:800 24px Fraunces,serif}
+.step:not(:last-child)::after{content:"";position:absolute;top:28px;left:72px;right:-20px;border-top:2px dashed #d6c1a5}
+.step h3{font-size:26px;margin-bottom:10px}
+.step p{color:var(--soft)}
+@media(max-width:900px){.steplist{grid-template-columns:1fr}.step:not(:last-child)::after{display:none}}
+
+.try{background:var(--esp);color:var(--crema);position:relative;overflow:hidden}
+.try .wrap{display:grid;grid-template-columns:.9fr 1.1fr;gap:50px;align-items:center}
+.try .sub{color:#e9d9c4b3}
+.viewer{position:relative;border-radius:32px;overflow:hidden;aspect-ratio:4/3;background:radial-gradient(ellipse 70% 55% at 50% 60%,#ffcf9055,transparent 70%),repeating-linear-gradient(92deg,#6e4529 0 34px,#61391f 34px 38px,#7b4f2f 38px 74px,#673f24 74px 78px);box-shadow:0 40px 80px #0009}
+.viewer model-viewer{width:100%;height:100%;--poster-color:transparent}
+.viewer .hint{position:absolute;left:16px;bottom:16px;font-size:13px;background:#0008;padding:6px 12px;border-radius:999px;pointer-events:none}
+.ar-btn{position:absolute;right:16px;bottom:16px;border:0}
+.pick{display:flex;gap:10px;margin-top:28px;flex-wrap:wrap}
+.pick button{border:1px solid #ffffff33;background:#ffffff0f;color:var(--crema);border-radius:18px;padding:12px 18px;text-align:left;cursor:pointer;font:500 15px Outfit;min-height:44px}
+.pick button b{display:block;font:700 18px Fraunces,serif}
+.pick button[aria-pressed=true]{background:var(--crema);color:var(--esp);border-color:var(--crema)}
+.try .meta{display:flex;gap:16px;flex-wrap:wrap;margin-top:22px;font-size:14px;opacity:.85}
+@media(max-width:900px){.try .wrap{grid-template-columns:1fr}}
+
+.feats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-top:50px}
+.feat{background:#fff;border:1px solid var(--line);border-radius:22px;padding:24px}
+.feat svg{width:34px;height:34px;color:var(--saff);margin-bottom:14px}
+.feat h3{font:600 18px Outfit,sans-serif;margin-bottom:6px}
+.feat p{font-size:15px;color:var(--soft)}
+.feat .soon{font-size:11px;font-weight:700;background:#f3e3cf;color:#9a5418;padding:2px 8px;border-radius:999px;margin-left:6px;vertical-align:middle}
+@media(max-width:1000px){.feats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.feats{grid-template-columns:1fr}}
+
+.scan .wrap{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:center}
+.scanart{position:relative;aspect-ratio:1;border-radius:32px;background:radial-gradient(circle at 50% 55%,#fff,#f1e4d1);border:1px solid var(--line);overflow:hidden}
+.scanart svg{position:absolute;inset:0;width:100%;height:100%}
+.scanlist{display:grid;gap:14px;margin-top:28px;padding:0;list-style:none}
+.scanlist li{display:flex;gap:14px;align-items:flex-start}
+.scanlist li i{flex:none;width:30px;height:30px;border-radius:50%;background:#ffe3cf;color:#b14d0e;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:14px}
+@media(max-width:900px){.scan .wrap{grid-template-columns:1fr}}
+
+.pricing{background:var(--crema)}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:20px;margin-top:50px}
+.plan{background:#fff;border:1px solid var(--line);border-radius:26px;padding:30px;display:flex;flex-direction:column;gap:14px}
+.plan.best{background:var(--esp);color:var(--crema);border-color:var(--esp);box-shadow:0 30px 60px #1c120c44}
+.plan h3{font-size:24px}
+.plan .price{font:800 46px Fraunces,serif;line-height:1}
+.plan .price small{font:500 15px Outfit;opacity:.7}
+.plan ul{list-style:none;padding:0;margin:0;display:grid;gap:8px;font-size:15px}
+.plan li::before{content:"✓";color:var(--mint);font-weight:700;margin-right:8px}
+.plan .btn{margin-top:auto}
+.plan.best .tagb{align-self:flex-start;background:var(--saff);color:#1c0d03;font-size:12px;font-weight:700;padding:4px 12px;border-radius:999px}
+.note{margin-top:18px;font-size:14px;color:var(--soft)}
+
+.faq .wrap{display:grid;grid-template-columns:.8fr 1.2fr;gap:50px}
+details{border-bottom:1px solid var(--line);padding:20px 0}
+summary{cursor:pointer;font:600 19px Outfit;list-style:none;display:flex;justify-content:space-between;gap:16px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font:400 28px Outfit;line-height:.8;color:var(--saff);transition:transform .2s}
+details[open] summary::after{transform:rotate(45deg)}
+details p{color:var(--soft);margin-top:12px}
+@media(max-width:900px){.faq .wrap{grid-template-columns:1fr}}
+
+.close{background:radial-gradient(ellipse 60% 80% at 50% 120%,#7a3d16,transparent 70%),var(--esp);color:var(--crema);text-align:center}
+.close .h2{margin:0 auto;font-size:clamp(38px,5.4vw,70px)}
+.close .sub{margin:20px auto 0;color:#e9d9c4b3}
+.close .ctas{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:34px}
+footer{background:#120b07;color:#e9d9c499;font-size:14px;padding:34px 0}
+footer .wrap{display:flex;gap:20px;flex-wrap:wrap;align-items:center}
+footer a{text-decoration:none}footer .sp{flex:1}
+
+.reveal{opacity:0;transform:translateY(24px);transition:opacity .7s,transform .7s}
+.reveal.in{opacity:1;transform:none}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal{opacity:1;transform:none}html{scroll-behavior:auto}}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
 <body>
-<video id="cam" playsinline muted autoplay></video>
-<canvas id="gl"></canvas>
 
-<div id="ui">
-  <div class="top">
-    <div class="brand"><h1>Dar Zellige</h1><small id="sub"></small></div>
-    <div class="langs glass" role="group" aria-label="Language"><button data-l="en">EN</button><button data-l="fr">FR</button><button data-l="ar">ع</button></div>
-  </div>
-  <div class="chips" id="chips"></div>
-  <div class="mid"><div class="hint glass" id="hint"></div></div>
-  <div class="tools">
-    <button class="glass" id="recenter" aria-label="Recenter"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
-    <button class="glass" id="spin" aria-label="Rotate dish"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/></svg></button>
-    <button class="glass" id="quick" aria-label="View in your space" hidden><svg viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg></button>
-  </div>
-  <div class="card glass" id="card">
-    <span class="scan" id="scan" hidden></span><div class="row"><h2 id="name"></h2><span class="price" id="price"></span></div>
-    <p id="desc"></p>
-    <div class="more"><div class="facts" id="facts"></div><button class="order" disabled id="order"></button></div>
-    <button class="toggle" id="toggle"></button>
-    <div class="nav"><button class="arrow" id="prev" aria-label="Previous">‹</button><div class="dots" id="dots"></div><button class="arrow" id="next" aria-label="Next">›</button></div>
-  </div>
-</div>
-<div class="mode" id="mode"></div>
+<header class="nav" id="nav"><div class="wrap">
+  <a class="logo" href="#top" aria-label="AR Menu"><i>◆</i>AR Menu</a>
+  <nav class="links" aria-label="Sections"><a href="#how" data-i="n1">Comment ça marche</a><a href="#try" data-i="n2">Essayer</a><a href="#features" data-i="n3">Fonctionnalités</a><a href="#pricing" data-i="n4">Tarifs</a><a href="#faq">FAQ</a></nav>
+  <a class="login" href="admin/" data-i="n5">Espace restaurant</a>
+  <div class="lang" role="group" aria-label="Langue"><button data-l="fr" aria-pressed="true">FR</button><button data-l="en" aria-pressed="false">EN</button></div>
+</div></header>
 
-<div class="splash" id="splash">
-  <svg viewBox="0 0 120 120" aria-hidden="true"><ellipse cx="60" cy="86" rx="48" ry="14" fill="#0006"/><ellipse cx="60" cy="78" rx="46" ry="15" fill="#f6f4f0"/><ellipse cx="60" cy="76" rx="34" ry="10" fill="#e9e3d8"/><path d="M34 74c4-14 16-22 26-22s22 8 26 22" fill="#c4581f"/><path d="M42 70c4-9 11-13 18-13s14 4 18 13" fill="#1c468c" opacity=".9"/><circle cx="60" cy="50" r="5" fill="#b95832"/><path d="M14 30h14M14 30v14M106 30H92M106 30v14" stroke="#2f9e6b" stroke-width="4" stroke-linecap="round" fill="none"/></svg>
-  <h2 id="sTitle"></h2><p id="sText"></p>
-  <button class="cta" id="start"></button>
-  <div class="load" id="load"></div>
-</div>
+<main id="top">
+<section class="hero"><div class="wrap">
+  <div>
+    <span class="eyebrow"><b></b><span data-i="h0">Menus en réalité augmentée · sans application</span></span>
+    <h1 data-i="h1" data-html>Le plat arrive sur la table <em>avant la commande.</em></h1>
+    <p class="lead" data-i="h2">Vos clients scannent le QR code de leur table : la caméra s'ouvre et chaque plat apparaît en 3D, en taille réelle, devant eux. Ils glissent pour voir le suivant. Ils commandent avec les yeux.</p>
+    <div class="ctas"><a class="btn hot" href="demo/" data-i="c1">Voir la démo en direct →</a><a class="btn ghost" href="admin/" data-i="c2">Créer mon menu gratuitement</a></div>
+    <div class="ticks"><span data-i="t1">iPhone & Android</span><span data-i="t2">Aucune appli à installer</span><span data-i="t3">Français · English · العربية</span></div>
+  </div>
+  <div class="stage" aria-label="Aperçu d'un menu en réalité augmentée">
+    <div class="phone"><div class="screen">
+      <div class="notch"></div>
+      <div class="scr-top"><b>Dar Zellige</b><span>Table 7</span></div>
+      <model-viewer id="heroMv" src="models/pizza.glb" alt="Pizza scannée en 3D" auto-rotate rotation-per-second="14deg" camera-orbit="0deg 62deg 0.62m" field-of-view="30deg" interaction-prompt="none" disable-zoom disable-pan shadow-intensity="1.2" shadow-softness="0.8" exposure="1.05"></model-viewer>
+      <div class="scr-card"><span class="tag" data-i="sc0">Vrai scan 3D</span><div class="r"><b id="scrName">Pizza bresaola roquette</b><span id="scrPrice">60 MAD</span></div><div class="scr-dots"><i class="on"></i><i></i></div></div>
+    </div></div>
+    <div class="float f1"><small data-i="fl1">Taille réelle</small><b id="fSize">Ø 32 cm</b></div>
+    <div class="float f3"><small data-i="fl3">Glissez</small><b data-i="fl3b">Plat suivant →</b></div>
+    <div class="float f2"><small data-i="fl2">Allergènes</small><b id="fAll">Gluten · Lait</b></div>
+    <div class="qr"><img id="qrimg" alt="QR code vers la démo"><span data-i="qr">Scannez avec votre téléphone pour l'essayer sur votre table.</span></div>
+  </div>
+</div></section>
 
+<div class="strip"><div class="wrap">
+  <div><b>0</b><span data-i="s1">application à télécharger</span></div>
+  <div><b>3 sec</b><span data-i="s2">du QR code au plat sur la table</span></div>
+  <div><b>1:1</b><span data-i="s3">taille réelle, sans surprise</span></div>
+  <div><b>3</b><span data-i="s4">langues, arabe de droite à gauche inclus</span></div>
+</div></div>
+
+<section id="why"><div class="wrap">
+  <div class="kicker reveal" data-i="w0">Pourquoi la réalité augmentée</div>
+  <h2 class="h2 reveal" data-i="w1">Une photo fait envie. Un plat posé devant vous fait commander.</h2>
+  <div class="why">
+    <article class="reveal"><span class="n">01</span><svg viewBox="0 0 48 48" fill="none" stroke="#ff7a2f" stroke-width="2.4" stroke-linecap="round"><circle cx="24" cy="26" r="15"/><circle cx="24" cy="26" r="9" stroke-dasharray="3 4"/><path d="M24 4v6M14 7l3 5M34 7l-3 5"/></svg><h3 data-i="w2">Plus d'hésitation</h3><p data-i="w3">Taille de la portion, garniture, présentation : le client voit exactement ce qu'il va recevoir, au centimètre près.</p></article>
+    <article class="reveal"><span class="n">02</span><svg viewBox="0 0 48 48" fill="none" stroke="#ff7a2f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 36l10-12 8 7 14-17"/><path d="M30 14h10v10"/></svg><h3 data-i="w4">Des plats qui se vendent mieux</h3><p data-i="w5">Mettez en avant vos plats signatures et vos suggestions : en 3D, ce sont eux que les clients regardent en premier.</p></article>
+    <article class="reveal"><span class="n">03</span><svg viewBox="0 0 48 48" fill="none" stroke="#ff7a2f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 40V18M34 40V8M24 40V26"/><path d="M8 40h32"/></svg><h3 data-i="w6">Un menu toujours à jour</h3><p data-i="w7">Prix, plats du jour, ruptures : modifiez tout depuis votre téléphone. Fini les réimpressions et les menus plastifiés.</p></article>
+  </div>
+</div></section>
+
+<section class="steps" id="how"><div class="wrap">
+  <div class="kicker reveal" data-i="st0">Comment ça marche</div>
+  <h2 class="h2 reveal" data-i="st1">En ligne en une journée. Sans rien changer à votre service.</h2>
+  <div class="steplist">
+    <div class="step reveal"><h3 data-i="st2">On scanne vos plats</h3><p data-i="st3">Nous venons avec notre matériel photo et transformons vos vrais plats en modèles 3D photo-réalistes. Ou scannez-les vous-même avec votre téléphone.</p></div>
+    <div class="step reveal"><h3 data-i="st4">Vous gérez votre menu</h3><p data-i="st5">Catégories, prix, descriptions en 3 langues, allergènes, logo et couleurs : tout se règle depuis votre espace restaurant.</p></div>
+    <div class="step reveal"><h3 data-i="st6">Vos clients scannent</h3><p data-i="st7">Un QR code par table, prêt à imprimer. Le client scanne, la caméra s'ouvre, les plats se posent sur sa table.</p></div>
+  </div>
+</div></section>
+
+<section class="try" id="try"><div class="wrap">
+  <div>
+    <div class="kicker" data-i="tr0">Essayez maintenant</div>
+    <h2 class="h2" data-i="tr1">Tournez-le. Zoomez. Posez-le sur votre table.</h2>
+    <p class="sub" data-i="tr2">Ce sont de vrais plats scannés en 3D. Sur téléphone, touchez « Voir sur ma table » pour le placer devant vous.</p>
+    <div class="pick" role="group" aria-label="Plats">
+      <button data-m="pizza" aria-pressed="true"><b data-i="p1">Pizza bresaola</b>60 MAD · Ø 32 cm</button>
+      <button data-m="sushi" aria-pressed="false"><b data-i="p2">Bateau de sushis</b>180 MAD · 46 cm</button>
+    </div>
+    <div class="meta"><span data-i="tm1">Glisser pour tourner</span><span data-i="tm2">Pincer pour zoomer</span></div>
+  </div>
+  <div class="viewer">
+    <model-viewer id="tryMv" src="models/pizza.glb" alt="Plat en 3D" camera-controls auto-rotate auto-rotate-delay="2500" rotation-per-second="18deg" shadow-intensity="1.3" shadow-softness=".8" exposure="1.05" camera-orbit="20deg 60deg auto" ar ar-modes="webxr scene-viewer quick-look" ar-scale="fixed" loading="lazy">
+      <button slot="ar-button" class="btn hot ar-btn" data-i="ar">Voir sur ma table</button>
+    </model-viewer>
+    <span class="hint" data-i="hint">Vrai scan 3D</span>
+  </div>
+</div></section>
+
+<section id="features"><div class="wrap">
+  <div class="kicker reveal" data-i="f0">Tout est inclus</div>
+  <h2 class="h2 reveal" data-i="f1">Pensé pour les restaurants marocains. Prêt pour le monde.</h2>
+  <div class="feats">
+    <div class="feat reveal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M12 7l5 3v5l-5 3-5-3v-5z"/></svg><h3 data-i="fa1">Réalité augmentée</h3><p data-i="fa2">Le plat se pose sur la vraie table, en taille réelle, sur iPhone et Android.</p></div>
+    <div class="feat reveal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8l6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/></svg><h3 data-i="fb1">FR · EN · العربية</h3><p data-i="fb2">Le client choisit sa langue. L'arabe s'affiche de droite à gauche.</p></div>
+    <div class="feat reveal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg><h3 data-i="fc1">QR code par table</h3><p data-i="fc2">Générés automatiquement, à imprimer ou télécharger. Le numéro de table s'affiche.</p></div>
+    <div class="feat reveal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4z"/></svg><h3 data-i="fd1">Modifiable en 1 minute</h3><p data-i="fd2">Prix, plats, photos 3D, visibilité : changez tout depuis votre téléphone.</p></div>
+    <div class="feat reveal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><h3 data-i="fe1">Allergènes & calories</h3><p data-i="fe2">Affichés clairement pour chaque plat, pour des clients rassurés.</p></div>
+    <div class="feat reveal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.2"/><circle cx="12" cy="7.5" r="1.2"/><circle cx="15.5" cy="10" r="1.2"/><path d="M12 21a3 3 0 0 1 0-6 2 2 0 0 0 2-2"/></svg><h3 data-i="ff1">À vos couleurs</h3><p data-i="ff2">Votre logo, votre couleur, votre message d'accueil dans chaque langue.</p></div>
+    <div class="feat reveal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg><h3 data-i="fg1">Statistiques</h3><p data-i="fg2">Découvrez quels plats vos clients regardent le plus.</p></div>
+    <div class="feat reveal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.3a2 2 0 0 0 2 1.7h8.6a2 2 0 0 0 2-1.6L22 8H6"/></svg><h3><span data-i="fh1">Commande à table</span><span class="soon" data-i="soon">Bientôt</span></h3><p data-i="fh2">Le client commandera directement depuis le menu 3D.</p></div>
+  </div>
+</div></section>
+
+<section class="scan"><div class="wrap">
+  <div class="scanart reveal" aria-hidden="true"><svg viewBox="0 0 400 400">
+    <defs><radialGradient id="pl" cx=".5" cy=".45"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#e9dccb"/></radialGradient></defs>
+    <ellipse cx="200" cy="268" rx="120" ry="34" fill="#1c120c22"/>
+    <ellipse cx="200" cy="255" rx="116" ry="36" fill="url(#pl)" stroke="#d8c6ae"/>
+    <path d="M128 250c8-40 40-62 72-62s64 22 72 62z" fill="#d9822b"/><path d="M146 246c6-26 30-42 54-42s48 16 54 42z" fill="#f2b94b"/>
+    <circle cx="178" cy="230" r="7" fill="#b8341b"/><circle cx="214" cy="222" r="6" fill="#b8341b"/><circle cx="232" cy="238" r="6" fill="#3e8e41"/><circle cx="194" cy="242" r="5" fill="#3e8e41"/>
+    <g fill="none" stroke="#ff7a2f" stroke-width="2" stroke-dasharray="4 7" opacity=".85"><ellipse cx="200" cy="230" rx="170" ry="70"/><ellipse cx="200" cy="200" rx="150" ry="120"/></g>
+    <g><rect x="46" y="164" width="34" height="56" rx="8" fill="#1c120c"/><circle cx="63" cy="184" r="8" fill="#ff7a2f"/></g>
+    <g><rect x="320" y="150" width="34" height="56" rx="8" fill="#1c120c"/><circle cx="337" cy="170" r="8" fill="#ff7a2f"/></g>
+    <g><rect x="183" y="70" width="34" height="56" rx="8" fill="#1c120c"/><circle cx="200" cy="90" r="8" fill="#ff7a2f"/></g>
+    <g fill="#2fb37a"><circle cx="80" cy="200" r="4"/><circle cx="320" cy="186" r="4"/><circle cx="200" cy="126" r="4"/></g>
+  </svg></div>
+  <div>
+    <div class="kicker reveal" data-i="sx0">Service de numérisation 3D</div>
+    <h2 class="h2 reveal" data-i="sx1">Pas de modèle 3D ? On s'occupe de tout.</h2>
+    <p class="sub reveal" data-i="sx2">Notre équipe audiovisuelle photographie chaque plat sous tous les angles, puis le transforme en un modèle 3D léger et fidèle, prêt à charger en quelques secondes sur un téléphone.</p>
+    <ul class="scanlist">
+      <li class="reveal"><i>1</i><span data-i="sx3">Séance sur place, pendant les heures creuses</span></li>
+      <li class="reveal"><i>2</i><span data-i="sx4">Modèles photo-réalistes optimisés pour le mobile</span></li>
+      <li class="reveal"><i>3</i><span data-i="sx5">Mise en ligne dans votre menu, prête pour le service</span></li>
+    </ul>
+  </div>
+</div></section>
+
+<section class="pricing" id="pricing"><div class="wrap">
+  <div class="kicker reveal" data-i="pr0">Tarifs</div>
+  <h2 class="h2 reveal" data-i="pr1">Commencez gratuitement. Grandissez à votre rythme.</h2>
+  <div class="plans" id="plans"></div>
+  <p class="note" data-i="pr2">Prix mensuels hors service de numérisation 3D. Sans engagement.</p>
+</div></section>
+
+<section class="faq" id="faq"><div class="wrap">
+  <div><div class="kicker" data-i="q0">Questions fréquentes</div><h2 class="h2" data-i="q1">Tout ce que vous vous demandez.</h2></div>
+  <div id="faqs"></div>
+</div></section>
+
+<section class="close"><div class="wrap">
+  <h2 class="h2" data-i="cl1">Donnez faim à vos clients avant même qu'ils commandent.</h2>
+  <p class="sub" data-i="cl2">Créez votre menu en réalité augmentée aujourd'hui. Les 5 premiers plats sont gratuits.</p>
+  <div class="ctas"><a class="btn hot" href="admin/" data-i="c2">Créer mon menu gratuitement</a><a class="btn ghost" href="demo/" data-i="c1">Voir la démo en direct →</a></div>
+</div></section>
+</main>
+
+<footer><div class="wrap"><span class="logo" style="color:#f6ecdd"><i>◆</i>AR Menu</span><span class="sp"></span><a href="demo/" data-i="ft1">Démo</a><a href="admin/" data-i="n5">Espace restaurant</a><span>© 2026 AR Menu · Maroc</span></div></footer>
 
 <script type="module">
-import * as THREE from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import QRCode from "https://cdn.jsdelivr.net/npm/qrcode@1.5.3/+esm";
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 {
-const T={
- en:{scan:"Real 3D scan",sub:"Restaurant & Café · Table 7",s1:"Your menu, on your table",s2:"Point your camera at the table. Each dish appears life-size — swipe to see the next one.",go:"Open the camera",more:"Details",less:"Less",order:"Order from the table — coming soon",all:"All",findXR:"Move your phone slowly over the table…",tapXR:"Tap the table to serve the dish",swipe:"Swipe left or right for more dishes",kcal:"kcal",loading:"Loading dishes…",m1:"Live AR · tracked on your table",m2:"Camera view · tilt your phone to look around",m3:"Preview · camera opens on the hosted version"},
- fr:{scan:"Vrai scan 3D",sub:"Restaurant & Café · Table 7",s1:"Votre menu, sur votre table",s2:"Pointez la caméra vers la table. Chaque plat apparaît en taille réelle — glissez pour voir le suivant.",go:"Ouvrir la caméra",more:"Détails",less:"Moins",order:"Commander depuis la table — bientôt",all:"Tout",findXR:"Balayez lentement la table avec le téléphone…",tapXR:"Touchez la table pour servir le plat",swipe:"Glissez à gauche ou à droite pour d’autres plats",kcal:"kcal",loading:"Chargement des plats…",m1:"AR en direct · ancré sur votre table",m2:"Vue caméra · inclinez le téléphone",m3:"Aperçu · la caméra s’ouvre sur la version hébergée"},
- ar:{scan:"مسح ثلاثي الأبعاد حقيقي",sub:"مطعم ومقهى · طاولة 7",s1:"قائمتك على طاولتك",s2:"وجّه الكاميرا نحو الطاولة. يظهر كل طبق بحجمه الحقيقي — اسحب لرؤية الطبق التالي.",go:"افتح الكاميرا",more:"التفاصيل",less:"أقل",order:"الطلب من الطاولة — قريبًا",all:"الكل",findXR:"حرّك هاتفك ببطء فوق الطاولة…",tapXR:"المس الطاولة لتقديم الطبق",swipe:"اسحب يمينًا أو يسارًا لأطباق أخرى",kcal:"سعرة",loading:"جارٍ تحميل الأطباق…",m1:"واقع معزز مباشر",m2:"عرض الكاميرا · أمِل هاتفك",m3:"معاينة · تُفتح الكاميرا في النسخة المستضافة"}
+const EN = {
+  n1:"How it works",n2:"Try it",n3:"Features",n4:"Pricing",n5:"Restaurant login",
+  h0:"Augmented reality menus · no app",h1:"The dish lands on the table <em>before the order.</em>",
+  h2:"Guests scan the QR code on their table: the camera opens and every dish appears in 3D, life-size, right in front of them. They swipe to see the next one. They order with their eyes.",
+  c1:"See the live demo →",c2:"Create my menu for free",t1:"iPhone & Android",t2:"No app to install",t3:"Français · English · العربية",
+  sc0:"Real 3D scan",fl1:"Real size",fl2:"Allergens",fl3:"Swipe",fl3b:"Next dish →",qr:"Scan with your phone to try it on your table.",
+  s1:"apps to download",s2:"from QR code to dish on the table",s3:"real size, no surprises",s4:"languages, right-to-left Arabic included",
+  w0:"Why augmented reality",w1:"A photo makes people curious. A dish in front of them makes them order.",
+  w2:"No more hesitation",w3:"Portion size, toppings, plating: guests see exactly what they'll get, down to the centimetre.",
+  w4:"Dishes that sell better",w5:"Put your signature dishes and specials first: in 3D, they're what guests look at first.",
+  w6:"A menu that's always up to date",w7:"Prices, daily specials, sold-out dishes: change everything from your phone. No more reprinting.",
+  st0:"How it works",st1:"Live in a day. Nothing changes in your service.",
+  st2:"We scan your dishes",st3:"We come with our camera gear and turn your real dishes into photo-real 3D models. Or scan them yourself with your phone.",
+  st4:"You manage your menu",st5:"Categories, prices, descriptions in 3 languages, allergens, logo and colours: all from your restaurant dashboard.",
+  st6:"Your guests scan",st7:"One QR code per table, ready to print. The guest scans, the camera opens, the dishes land on their table.",
+  tr0:"Try it now",tr1:"Spin it. Zoom in. Put it on your table.",tr2:"These are real dishes scanned in 3D. On your phone, tap “See it on my table” to place one in front of you.",
+  p1:"Bresaola pizza",p2:"Sushi boat",tm1:"Drag to rotate",tm2:"Pinch to zoom",ar:"See it on my table",hint:"Real 3D scan",
+  f0:"Everything included",f1:"Built for Moroccan restaurants. Ready for the world.",
+  fa1:"Augmented reality",fa2:"The dish sits on the real table, at real size, on iPhone and Android.",
+  fb1:"FR · EN · العربية",fb2:"Guests pick their language. Arabic reads right to left.",
+  fc1:"A QR code per table",fc2:"Generated automatically, ready to print or download. The table number is shown.",
+  fd1:"Edit in one minute",fd2:"Prices, dishes, 3D models, visibility: change everything from your phone.",
+  fe1:"Allergens & calories",fe2:"Clearly shown for every dish, so guests feel confident.",
+  ff1:"Your brand",ff2:"Your logo, your colour, your welcome message in every language.",
+  fg1:"Analytics",fg2:"See which dishes your guests look at the most.",fh1:"Order from the table",soon:"Soon",fh2:"Guests will order straight from the 3D menu.",
+  sx0:"3D scanning service",sx1:"No 3D models? We take care of everything.",sx2:"Our audiovisual team photographs every dish from every angle, then turns it into a light, faithful 3D model that loads in seconds on a phone.",
+  sx3:"On-site session during quiet hours",sx4:"Photo-real models optimised for mobile",sx5:"Published in your menu, ready for service",
+  pr0:"Pricing",pr1:"Start free. Grow at your own pace.",pr2:"Monthly prices, 3D scanning service not included. No commitment.",
+  q0:"FAQ",q1:"Everything you're wondering.",cl1:"Make your guests hungry before they even order.",cl2:"Create your augmented reality menu today. Your first 5 dishes are free.",ft1:"Demo"
 };
-const CATS=[{id:"fast",en:"Pizza",fr:"Pizzas",ar:"بيتزا"},{id:"sushi",en:"Sushi",fr:"Sushis",ar:"سوشي"}];
-const ITEMS=[
- {id:"pizza",cat:"fast",price:60,size:0.32,scan:true,kcal:1050,tags:["Gluten","Milk"],
-  en:["Pizza bresaola & rocket","Wood-fired base, tomato sauce and mozzarella, topped with beef bresaola, fresh rocket and capers."],
-  fr:["Pizza bresaola roquette","Pâte au feu de bois, sauce tomate et mozzarella, garnie de bresaola de bœuf, roquette fraîche et câpres."],
-  ar:["بيتزا بريزاولا والجرجير","عجينة في فرن الحطب، صلصة طماطم وموزاريلا، مع بريزاولا البقر والجرجير الطازج والكبار."]},
- {id:"sushi-boat",cat:"sushi",price:180,size:0.46,scan:true,kcal:780,tags:["Fish","Shellfish","Egg","Soy"],
-  en:["Nigiri sushi boat","A wooden boat of hand-pressed nigiri on seasoned rice: salmon, tamago, tuna, eel and shrimp."],
-  fr:["Bateau de sushis nigiri","Un bateau en bois de nigiris pressés à la main sur riz vinaigré : saumon, tamago, thon, anguille et crevette."],
-  ar:["قارب سوشي نيجيري","قارب خشبي من النيجيري المضغوط يدويًا على أرز متبّل: سلمون، تاماغو، تونة، أنقليس وجمبري."]}
-];
-const $=s=>document.querySelector(s);
-let lang="en",cat="all",idx=0,mode="",open=false;
-const list=()=>ITEMS.filter(i=>cat==="all"||i.cat===cat);
-const money=n=>lang==="ar"?n+" د.م":n+" MAD";
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-
-/* ---------- 3D ---------- */
-const renderer=new THREE.WebGLRenderer({canvas:$("#gl"),alpha:true,antialias:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputColorSpace=THREE.SRGBColorSpace;
-renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-const scene=new THREE.Scene();
-const cam=new THREE.PerspectiveCamera(60,1,0.01,20);
-scene.add(new THREE.HemisphereLight(0xfff4e6,0x5a4030,1.2));
-const sun=new THREE.DirectionalLight(0xffffff,2.2);sun.position.set(0.4,1.2,0.5);sun.castShadow=true;
-sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-.4,right:.4,top:.4,bottom:-.4,near:.1,far:3});sun.shadow.radius=6;
-const anchor=new THREE.Group();scene.add(anchor);sun.target=anchor;anchor.add(sun);
-const shadow=new THREE.Mesh(new THREE.PlaneGeometry(1.2,1.2),new THREE.ShadowMaterial({opacity:.38}));shadow.rotation.x=-Math.PI/2;shadow.receiveShadow=true;anchor.add(shadow);
-/* drawn wooden table, only when there is no camera */
-function woodTex(){const c=document.createElement("canvas");c.width=1024;c.height=1024;const g=c.getContext("2d");
- g.fillStyle="#6b4428";g.fillRect(0,0,1024,1024);
- for(let i=0;i<1024;i+=128){g.fillStyle=i/128%2?"#71482a":"#654026";g.fillRect(0,i,1024,124);g.fillStyle="#3c2414";g.fillRect(0,i+124,1024,4)}
- for(let k=0;k<900;k++){g.strokeStyle=`rgba(${40+Math.random()*40},${20+Math.random()*20},10,${Math.random()*.25})`;g.beginPath();const y=Math.random()*1024;g.moveTo(0,y);g.bezierCurveTo(300,y+Math.random()*8-4,700,y+Math.random()*8-4,1024,y+Math.random()*6-3);g.stroke()}
- const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(2,2);return t}
-const table=new THREE.Mesh(new THREE.PlaneGeometry(4,4),new THREE.MeshStandardMaterial({map:woodTex(),roughness:.55}));
-table.rotation.x=-Math.PI/2;table.position.y=-0.001;table.receiveShadow=true;table.visible=false;anchor.add(table);
-/* reticle for WebXR */
-const reticle=new THREE.Mesh(new THREE.RingGeometry(.09,.11,48).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x2f9e6b}));
-reticle.matrixAutoUpdate=false;reticle.visible=false;scene.add(reticle);
-
-const loader=new GLTFLoader();loader.setMeshoptDecoder(MeshoptDecoder);
-/* sit every model on the table: centre it, put its base at y=0, and scale scans to real size */
-function fit(o,id){const it=ITEMS.find(x=>x.id===id);let b=new THREE.Box3().setFromObject(o);
-  if(it&&it.size){const sz=b.getSize(new THREE.Vector3());o.scale.multiplyScalar(it.size/Math.max(sz.x,sz.z));b=new THREE.Box3().setFromObject(o)}
-  const c=b.getCenter(new THREE.Vector3());o.position.x-=c.x;o.position.z-=c.z;o.position.y-=b.min.y}const cache={};
-function b64buf(s){const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer}
-function getModel(id){
-  const done=(ok)=>g=>{const o=g.scene;fit(o,id);o.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true}});const holder=new THREE.Group();holder.add(o);ok(holder)};
-  if(!cache[id]&&!window.MODELS)cache[id]=new Promise((ok,no)=>loader.load("models/"+id+".glb",done(ok),undefined,no));
-  if(!cache[id])cache[id]=new Promise((ok,no)=>loader.parse(b64buf(window.MODELS[id]),"",g=>{
-    const o=g.scene;fit(o,id);o.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true}});
-    const holder=new THREE.Group();holder.add(o);ok(holder)},no));
-  return cache[id];
-}
-let current=null,spinAmt=0,userScale=1,anim=null;
-async function showDish(dir=0){
-  const it=list()[idx];if(!it)return;
-  const m=await getModel(it.id);
-  if(list()[idx]!==it)return;
-  const prev=current;current=m;m.rotation.y=spinAmt=-.35;m.scale.setScalar(userScale);
-  anchor.add(m);
-  const t0=performance.now(),D=reduce?1:480;
-  anim={t0,D,dir,prev,next:m};
-  if(!dir){m.position.set(0,.12,0)}
-  const n=list();[idx+1,idx-1].forEach(j=>{const x=n[(j+n.length)%n.length];x&&getModel(x.id)});
-}
-const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
-const ease=t=>1-Math.pow(1-t,3);
-function stepAnim(now){
-  if(!anim)return;const {t0,D,dir,prev,next}=anim;const t=Math.min(1,(now-t0)/D),e=ease(t);
-  if(dir){const w=.42;next.position.set(dir*w*(1-e),0,0);if(prev&&prev!==next)prev.position.set(-dir*w*e,0,0)}
-  else next.position.set(0,.12*(1-e),0);
-  if(t>=1){if(prev&&prev!==next)anchor.remove(prev);next.position.set(0,0,0);anim=null}
-}
-
-/* ---------- framing (camera / preview modes) ---------- */
-const baseQ=new THREE.Quaternion();let qStart=null;const qNow=new THREE.Quaternion();
-function frame(){
-  const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();
-  if(mode==="xr")return;
-  const dist=w<h?0.9:0.62;cam.position.set(0,dist*0.72,dist*0.7);anchor.position.set(0,0,0);
-  cam.lookAt(0,0.03,-0.02);baseQ.copy(cam.quaternion);
-}
-addEventListener("resize",frame);
-const zee=new THREE.Vector3(0,0,1),eul=new THREE.Euler(),q1=new THREE.Quaternion(-Math.sqrt(.5),0,0,Math.sqrt(.5)),q0=new THREE.Quaternion();
-function onOrient(e){
-  if(e.alpha==null)return;const d=THREE.MathUtils.DEG2RAD;
-  eul.set(e.beta*d,e.alpha*d,-e.gamma*d,"YXZ");qNow.setFromEuler(eul).multiply(q1).multiply(q0.setFromAxisAngle(zee,-(screen.orientation?.angle||0)*d));
-  if(!qStart)qStart=qNow.clone();
-}
-function applyOrient(){
-  if(!qStart||mode!=="cam")return;
-  const rel=qStart.clone().invert().multiply(qNow);cam.quaternion.copy(baseQ).multiply(rel);
-}
-
-/* ---------- loop ---------- */
-let xrRef=null,hitSrc=null,placed=false;
-renderer.setAnimationLoop((now,frameXR)=>{
-  if(frameXR&&hitSrc&&!placed){
-    const r=frameXR.getHitTestResults(hitSrc);
-    if(r.length){const p=r[0].getPose(xrRef);reticle.visible=true;reticle.matrix.fromArray(p.transform.matrix);hint(T[lang].tapXR)}
-    else{reticle.visible=false;hint(T[lang].findXR)}
-  }
-  stepAnim(now);applyOrient();
-  if(current&&!anim&&autoSpin)current.rotation.y+=.006;
-  renderer.render(scene,cam);
-});
-let autoSpin=false;
-
-/* ---------- modes ---------- */
-async function start(){
-  $("#load").textContent=T[lang].loading;
-  if(navigator.xr&&await navigator.xr.isSessionSupported("immersive-ar").catch(()=>false)){
-    try{await startXR();return}catch(e){}
-  }
-  if(window.DeviceOrientationEvent?.requestPermission){try{await DeviceOrientationEvent.requestPermission()}catch(e){}}
-  addEventListener("deviceorientation",onOrient);
-  try{
-    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
-    const v=$("#cam");v.srcObject=s;await v.play();document.body.classList.add("live");mode="cam";table.visible=false;
-  }catch(e){mode="preview";table.visible=true}
-  if(/iPhone|iPad/.test(navigator.userAgent))$("#quick").hidden=false;
-  frame();$("#splash").classList.add("gone");await showDish(0);hintSwipe();setMode();
-}
-async function startXR(){
-  const session=await navigator.xr.requestSession("immersive-ar",{requiredFeatures:["hit-test"],optionalFeatures:["dom-overlay"],domOverlay:{root:$("#ui")}});
-  mode="xr";renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType("local");await renderer.xr.setSession(session);
-  xrRef=renderer.xr.getReferenceSpace();
-  hitSrc=await session.requestHitTestSource({space:await session.requestReferenceSpace("viewer")});
-  anchor.visible=false;document.querySelector(".mid").style.pointerEvents="auto";$("#splash").classList.add("gone");setMode();
-  session.addEventListener("select",()=>{if(placed||!reticle.visible)return;
-    anchor.position.setFromMatrixPosition(reticle.matrix);anchor.visible=true;placed=true;reticle.visible=false;showDish(0);hintSwipe()});
-  session.addEventListener("end",()=>location.reload());
-  $("#ui").addEventListener("beforexrselect",e=>{if(e.target.closest("button,.card,.chips"))e.preventDefault()});
-}
-let hintT;function hint(s){const h=$("#hint");if(h.textContent!==s)h.textContent=s;h.classList.add("on")}
-function hintSwipe(){hint(T[lang].swipe);clearTimeout(hintT);hintT=setTimeout(()=>$("#hint").classList.remove("on"),3500)}
-function setMode(){$("#mode").textContent=mode==="xr"?T[lang].m1:mode==="cam"?T[lang].m2:mode==="preview"?T[lang].m3:""}
-
-/* ---------- UI ---------- */
-function renderUI(){
-  const t=T[lang];document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";
-  $("#sub").textContent=t.sub;$("#sTitle").textContent=t.s1;$("#sText").textContent=t.s2;$("#start").textContent=t.go;$("#order").textContent=t.order;
-  document.querySelectorAll(".langs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.l===lang));
-  $("#chips").innerHTML=[{id:"all",[lang]:t.all},...CATS].map(c=>`<button class="glass" data-c="${c.id}" aria-pressed="${c.id===cat}">${esc(c[lang])}</button>`).join("");
-  renderCard();setMode();
-}
-function renderCard(){
-  const t=T[lang],L=list(),it=L[idx];
-  $("#name").textContent=it[lang][0];$("#scan").hidden=!it.scan;$("#scan").textContent=t.scan;$("#price").textContent=money(it.price);$("#desc").textContent=it[lang][1];
-  $("#facts").innerHTML=`<span>${it.kcal} ${esc(t.kcal)}</span>`+it.tags.map(g=>`<span>${esc(g)}</span>`).join("");
-  $("#toggle").textContent=open?t.less:t.more;$("#card").classList.toggle("open",open);
-  $("#dots").innerHTML=L.map((_,i)=>`<i class="${i===idx?"on":""}"></i>`).join("");
-}
-function go(d){const L=list();if(L.length<2)return;idx=(idx+d+L.length)%L.length;renderCard();if(mode&&(mode!=="xr"||placed))showDish(d)}
-$("#start").addEventListener("click",start);
-$("#next").onclick=()=>go(lang==="ar"?-1:1);$("#prev").onclick=()=>go(lang==="ar"?1:-1);
-$("#toggle").onclick=()=>{open=!open;renderCard()};
-$("#chips").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;cat=b.dataset.c;idx=0;renderUI();if(mode&&(mode!=="xr"||placed))showDish(1)});
-document.querySelector(".langs").addEventListener("click",e=>{const b=e.target.closest("button");if(b){lang=b.dataset.l;renderUI()}});
-$("#recenter").onclick=()=>{qStart=null;userScale=1;if(current)current.scale.setScalar(1);if(mode==="xr"){placed=false;anchor.visible=false}};
-$("#spin").onclick=()=>{autoSpin=!autoSpin;$("#spin").style.background=autoSpin?"var(--accent)":""};
-$("#quick").onclick=async()=>{
-  try{await import("https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js");
-    let mv=$("#qlmv");if(!mv){mv=document.createElement("model-viewer");mv.id="qlmv";mv.setAttribute("ar","");mv.setAttribute("ar-modes","quick-look scene-viewer");mv.style.cssText="position:fixed;width:1px;height:1px;opacity:0";document.body.appendChild(mv)}
-    const id=list()[idx].id;mv.src=window.MODELS?URL.createObjectURL(new Blob([b64buf(window.MODELS[id])],{type:"model/gltf-binary"})):"models/"+id+".glb";
-    await new Promise(r=>mv.addEventListener("load",r,{once:true}));mv.activateAR();
-  }catch(e){}
+const FAQ = {
+  fr:[["Mes clients doivent-ils installer une application ?","Non. Ils scannent le QR code avec l'appareil photo de leur téléphone et le menu s'ouvre dans le navigateur, sur iPhone comme sur Android."],
+      ["Comment obtenir les modèles 3D de mes plats ?","Nous pouvons venir les scanner pour vous. Vous pouvez aussi les scanner vous-même avec une application gratuite comme KIRI Engine ou Polycam, puis importer le fichier .glb dans votre espace."],
+      ["Est-ce que ça marche sur tous les téléphones ?","Le menu 3D fonctionne sur tous les smartphones récents. Sur Android, le plat se pose directement sur la table ; sur iPhone, il s'affiche dans la caméra et peut être placé sur la table avec la vue AR d'Apple."],
+      ["Puis-je modifier mes prix moi-même ?","Oui, à tout moment depuis votre espace restaurant, même depuis votre téléphone. Les changements sont visibles immédiatement."],
+      ["Le menu est-il disponible en arabe ?","Oui. Chaque plat peut avoir un nom et une description en français, en anglais et en arabe, et le client choisit sa langue."]],
+  en:[["Do my guests need to install an app?","No. They scan the QR code with their phone camera and the menu opens in the browser, on iPhone and Android."],
+      ["How do I get 3D models of my dishes?","We can come and scan them for you. You can also scan them yourself with a free app like KIRI Engine or Polycam, then upload the .glb file in your dashboard."],
+      ["Does it work on every phone?","The 3D menu works on all recent smartphones. On Android the dish lands right on the table; on iPhone it appears in the camera and can be placed on the table with Apple's AR view."],
+      ["Can I change my prices myself?","Yes, at any time from your restaurant dashboard, even from your phone. Changes show up immediately."],
+      ["Is the menu available in Arabic?","Yes. Every dish can have a name and description in French, English and Arabic, and guests choose their language."]]
 };
-document.addEventListener("keydown",e=>{if(e.key==="ArrowRight")go(1);if(e.key==="ArrowLeft")go(-1)});
-/* swipe anywhere = next dish; two fingers = rotate & resize */
-const pts=new Map();let sw=null,pinch=null;
-const surface=$("#gl");
-function gestureDown(e){if(e.target.closest("button,.card,.chips,.top"))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(pts.size===1)sw={x:e.clientX,y:e.clientY,t:performance.now()};
-  if(pts.size===2&&current){const [a,b]=[...pts.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),ang:Math.atan2(b.y-a.y,b.x-a.x),s:userScale,r:current.rotation.y};sw=null}}
-function gestureMove(e){if(!pts.has(e.pointerId))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(pinch&&pts.size===2&&current){const [a,b]=[...pts.values()];userScale=THREE.MathUtils.clamp(pinch.s*Math.hypot(a.x-b.x,a.y-b.y)/pinch.d,.5,2.5);current.scale.setScalar(userScale);current.rotation.y=pinch.r-(Math.atan2(b.y-a.y,b.x-a.x)-pinch.ang)}}
-function gestureUp(e){if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);
-  if(sw&&pts.size===0){const dx=e.clientX-sw.x,dy=e.clientY-sw.y;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.3&&performance.now()-sw.t<700)go(dx<0?1:-1)}
-  if(pts.size<2)pinch=null;if(pts.size===0)sw=null}
-for(const el of [surface,$("#ui")]){el.addEventListener("pointerdown",gestureDown);el.addEventListener("pointermove",gestureMove);el.addEventListener("pointerup",gestureUp);el.addEventListener("pointercancel",gestureUp)}
-renderUI();frame();
+const FR = {}; document.querySelectorAll("[data-i]").forEach((el) => (FR[el.dataset.i] ??= el.dataset.html !== undefined ? el.innerHTML : el.textContent));
+const DISH = { pizza: { src: "models/pizza.glb", fr: "Pizza bresaola roquette", en: "Bresaola & rocket pizza", price: "60 MAD", size: "Ø 32 cm", al: { fr: "Gluten · Lait", en: "Gluten · Milk" } }, sushi: { src: "models/sushi-boat.glb", fr: "Bateau de sushis nigiri", en: "Nigiri sushi boat", price: "180 MAD", size: "46 cm", al: { fr: "Poisson · Soja", en: "Fish · Soy" } } };
+let lang = "fr", plans = null, heroDish = "pizza";
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function apply() {
+  document.documentElement.lang = lang;
+  const D = lang === "en" ? EN : FR;
+  document.querySelectorAll("[data-i]").forEach((el) => { const v = D[el.dataset.i]; if (v == null) return; if (el.dataset.html !== undefined) el.innerHTML = v; else el.textContent = v; });
+  document.querySelectorAll(".lang button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.l === lang));
+  document.getElementById("faqs").innerHTML = FAQ[lang].map(([q, a], i) => `<details ${i === 0 ? "open" : ""}><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("");
+  document.getElementById("scrName").textContent = DISH[heroDish][lang]; document.getElementById("fAll").textContent = DISH[heroDish].al[lang]; document.getElementById("fSize").textContent = DISH[heroDish].size;
+  document.title = lang === "en" ? "AR Menu — Your menu in augmented reality" : "AR Menu — Votre menu en réalité augmentée";
+  renderPlans();
+}
+document.querySelector(".lang").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { lang = b.dataset.l; try { localStorage.setItem("arm-lang", lang); } catch {} apply(); } });
+try { const s = localStorage.getItem("arm-lang") || (navigator.language || "").slice(0, 2); if (s === "en") lang = "en"; } catch {}
+
+/* hero: alternate the two dishes, like a guest swiping */
+const heroMv = document.getElementById("heroMv"), dots = document.querySelectorAll(".scr-dots i");
+setInterval(() => {
+  if (document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  heroDish = heroDish === "pizza" ? "sushi" : "pizza";
+  heroMv.src = DISH[heroDish].src; heroMv.cameraOrbit = heroDish === "pizza" ? "0deg 62deg 0.62m" : "0deg 62deg 0.75m";
+  document.getElementById("scrName").textContent = DISH[heroDish][lang]; document.getElementById("scrPrice").textContent = DISH[heroDish].price; document.getElementById("fAll").textContent = DISH[heroDish].al[lang]; document.getElementById("fSize").textContent = DISH[heroDish].size;
+  dots.forEach((d, i) => d.classList.toggle("on", (i === 0) === (heroDish === "pizza")));
+}, 7000);
+
+/* try-it viewer */
+const tryMv = document.getElementById("tryMv");
+document.querySelector(".pick").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return;
+  document.querySelectorAll(".pick button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  tryMv.src = DISH[b.dataset.m].src; });
+
+/* QR to the demo for desktop visitors */
+QRCode.toDataURL(new URL("demo/", location.href).href, { margin: 1, width: 300, color: { dark: "#1c120c", light: "#ffffff" } }).then((u) => (document.getElementById("qrimg").src = u)).catch(() => {});
+
+/* pricing comes from the plans set in the dashboard */
+function renderPlans() {
+  const box = document.getElementById("plans");
+  const list = plans || [{ name: "Free trial", price_month: 0, currency: "MAD", max_items: 5, max_restaurants: 1 }, { name: "Pro", price_month: 299, currency: "MAD", max_items: null, max_restaurants: 1 }, { name: "Multi-site", price_month: 799, currency: "MAD", max_items: null, max_restaurants: 5 }];
+  const best = list.length > 1 ? list[Math.min(1, list.length - 1)] : null;
+  const T = lang === "en"
+    ? { mo: "/ month", dishes: (n) => (n == null ? "Unlimited dishes" : `Up to ${n} dishes`), rest: (n) => `${n} restaurant${n > 1 ? "s" : ""}`, all: ["AR menu on iPhone & Android", "FR · EN · AR", "QR codes for every table", "Dashboard & analytics"], go: "Get started", pop: "Most popular", free: "Free" }
+    : { mo: "/ mois", dishes: (n) => (n == null ? "Plats illimités" : `Jusqu'à ${n} plats`), rest: (n) => `${n} restaurant${n > 1 ? "s" : ""}`, all: ["Menu AR sur iPhone & Android", "FR · EN · AR", "QR codes pour chaque table", "Espace restaurant & statistiques"], go: "Commencer", pop: "Le plus choisi", free: "Gratuit" };
+  box.innerHTML = list.map((p) => `<div class="plan ${p === best ? "best" : ""}">
+    ${p === best ? `<span class="tagb">${T.pop}</span>` : ""}<h3>${esc(p.name)}</h3>
+    <div class="price">${+p.price_month === 0 ? T.free : `${Number(p.price_month).toLocaleString("fr-MA")} <small>${esc(p.currency)} ${T.mo}</small>`}</div>
+    <ul><li>${T.dishes(p.max_items)}</li><li>${T.rest(p.max_restaurants || 1)}</li>${T.all.map((x) => `<li>${x}</li>`).join("")}</ul>
+    <a class="btn ${p === best ? "hot" : "dark"}" href="admin/">${T.go}</a></div>`).join("");
+}
+try {
+  const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  sb.from("plans").select("name,price_month,currency,max_items,max_restaurants").eq("active", true).order("price_month").then(({ data }) => { if (data && data.length) { plans = data; renderPlans(); } });
+} catch {}
+
+/* nav + reveal */
+const nav = document.getElementById("nav");
+const onScroll = () => nav.classList.toggle("solid", scrollY > 30); addEventListener("scroll", onScroll, { passive: true }); onScroll();
+const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.15 });
+document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+apply();
 }
 </script>
 </body>
