@@ -105,7 +105,7 @@ create trigger on_auth_user_created after insert on auth.users
 create or replace function public.guard_profile_update() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if not public.is_super_admin() then
+  if auth.uid() is not null and not public.is_super_admin() then  -- SQL editor (no auth.uid) may change anything
     new.role := old.role; new.plan_id := old.plan_id; new.disabled := old.disabled; new.email := old.email;
   end if;
   return new;
@@ -133,7 +133,7 @@ create trigger guard_restaurant before insert on public.restaurants
 create or replace function public.guard_restaurant_update() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if not public.is_super_admin() then new.owner_id := old.owner_id; new.owner_email := old.owner_email; end if;
+  if auth.uid() is not null and not public.is_super_admin() then new.owner_id := old.owner_id; new.owner_email := old.owner_email; end if;
   return new;
 end $$;
 drop trigger if exists guard_restaurant_upd on public.restaurants;
