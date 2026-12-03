@@ -16,6 +16,14 @@ const money = (n, cur) => `${Number(n || 0).toLocaleString("fr-MA", { minimumFra
 const slugify = (s) => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48);
 const modelUrl = (path) => (path ? sb.storage.from("models").getPublicUrl(path).data.publicUrl : "");
 const fmtSize = (b) => (b > 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.round(b / 1e3) + " KB");
+const one = (x) => (Array.isArray(x) ? x[0] : x) || null;
+const priceOr = (n, cur, quote = "On quote") => (n == null || +n === 0 ? quote : money(n, cur));
+function applyCoupon(price, c, part) {
+  if (price == null || !c || !(c.applies_to === "both" || c.applies_to === part)) return price;
+  const v = c.kind === "percent" ? price * (1 - c.value / 100) : price - c.value;
+  return Math.max(0, Math.round(v * 100) / 100);
+}
+const couponLabel = (c) => !c ? "" : `${c.kind === "percent" ? `−${+c.value}%` : `−${money(c.value, "MAD")}`} on ${c.applies_to === "both" ? "setup & monthly" : c.applies_to === "setup" ? "setup" : "monthly"}`;
 let toastT;
 function toast(msg, bad = false) {
   const el = document.getElementById("toast");
@@ -47,7 +55,7 @@ async function loadMe() {
   if (!S.session) { S.me = null; return; }
   const { data } = await sb.from("profiles").select("*").eq("id", S.session.user.id).maybeSingle();
   S.me = data || { id: S.session.user.id, email: S.session.user.email, role: "owner" };
-  S.plans = (await sb.from("plans").select("*").order("price_month")).data || [];
+  S.plans = (await sb.from("plans").select("*").order("position")).data || [];
   if (S.me.role === "super_admin") S.newLeads = (await sb.from("leads").select("id", { count: "exact", head: true }).eq("status", "new")).count || 0;
 }
 
@@ -65,13 +73,14 @@ async function route() {
     if (a === "leads" && isSuper()) return await leadsView();
     if (a === "users" && isSuper()) return await usersView();
     if (a === "plans" && isSuper()) return await plansView();
-    if (a === "account") return accountView();
+    if (a === "coupons" && isSuper()) return await couponsView();
+    if (a === "account") return await accountView();
     location.hash = "#/";
   } catch (e) { console.error(e); app.innerHTML = shell(`<div class="err">${esc(friendly(e))}</div>`); }
 }
 
 function shell(content, active = "") {
-  const nav = [["#/", "Restaurants", "rest"], ...(isSuper() ? [["#/leads", `Quote requests${S.newLeads ? ` <span class="pill red">${S.newLeads}</span>` : ""}`, "leads"], ["#/users", "Users", "users"], ["#/plans", "Plans & pricing", "plans"]] : []), ["#/account", "Account", "account"]];
+  const nav = [["#/", "Restaurants", "rest"], ...(isSuper() ? [["#/leads", `Quote requests${S.newLeads ? ` <span class="pill red">${S.newLeads}</span>` : ""}`, "leads"], ["#/plans", "Plans", "plans"], ["#/coupons", "Coupons", "coupons"], ["#/users", "Users", "users"]] : []), ["#/account", "Account", "account"]];
   return `<div class="shell"><nav class="side" aria-label="Main">
     <div class="logo">AR Menu</div>
     ${nav.map(([href, label, k]) => `<a href="${href}" class="${active === k ? "on" : ""}">${label}</a>`).join("")}
@@ -121,22 +130,23 @@ function authView(mode = "login", err = "") {
 
 /* ---------- restaurants list ---------- */
 async function restaurantsView() {
-  let q = sb.from("restaurants").select("*, items(count), owner:profiles!restaurants_owner_id_fkey(email,full_name)").order("created_at");
+  let q = sb.from("restaurants").select("*, items(count), owner:profiles!restaurants_owner_id_fkey(email,full_name), sub:subscriptions(plan_id,status)").order("created_at");
   if (!isSuper()) q = q.eq("owner_id", S.me.id);
   const list = check(await q);
   app.innerHTML = shell(`
     <div class="head"><div><h1>${isSuper() ? "All restaurants" : "Your restaurants"}</h1><p>${list.length} restaurant${list.length === 1 ? "" : "s"}</p></div>
-      <div class="row">${isSuper() && !list.some((r) => r.slug === "dar-zellige") ? `<button class="btn" id="demo">Import demo restaurant</button>` : ""}<button class="btn primary" id="newr">+ New restaurant</button></div></div>
+      <div class="row">${isSuper() && !list.some((r) => r.slug === "dar-zellige") ? `<button class="btn" id="demo">Import demo restaurant</button>` : ""}${isSuper() ? `<button class="btn primary" id="newr">+ New restaurant</button>` : `<a class="btn" href="../#quote" target="_blank" rel="noopener">Add another restaurant</a>`}</div></div>
     ${list.length ? `<div class="cards">${list.map((r) => `
       <a class="card rcard" href="#/r/${r.id}">
         <div class="top"><div class="swatch" style="background-color:${esc(r.brand_color)};${r.logo_path ? `background-image:url('${esc(modelUrl(r.logo_path))}')` : ""}">${r.logo_path ? "" : esc(r.name[0] || "?")}</div>
           <div><h3>${esc(r.name)}</h3><div class="muted" style="font-size:13px">${esc(r.city || "")} ${r.city ? "·" : ""} /${esc(r.slug)}</div></div></div>
         <div class="stat"><span>${r.items?.[0]?.count ?? 0} dishes</span><span>${r.languages.map((l) => l.toUpperCase()).join(" · ")}</span>
           ${r.active ? `<span class="pill green">Live</span>` : `<span class="pill">Hidden</span>`}${r.ordering_enabled ? `<span class="pill gold">Orders on</span>` : ""}</div>
+        ${(() => { const sb_ = one(r.sub), pl = S.plans.find((x) => x.id === sb_?.plan_id); return `<div style="font-size:13px" class="row"><span class="pill ${pl ? "" : "red"}">${pl ? esc(pl.name) : "No plan"}</span>${sb_ ? `<span class="muted">${esc(sb_.status)}</span>` : ""}</div>`; })()}
         ${isSuper() && r.order_mode === "pos" && r.pos_provider ? `<div style="font-size:13px"><span class="pill red">POS request: ${esc(r.pos_provider)}</span></div>` : ""}
         ${isSuper() ? `<div class="muted" style="font-size:13px">Owner: ${esc(r.owner?.email || (r.owner_email ? r.owner_email + " (invited)" : "none"))}</div>` : ""}
       </a>`).join("")}</div>`
-    : `<div class="card empty"><h3>No restaurant yet</h3><p>Create your first restaurant to start adding dishes.</p><button class="btn primary" id="newr2">+ New restaurant</button></div>`}
+    : `<div class="card empty"><h3>No restaurant yet</h3>${isSuper() ? `<p>Create a restaurant, choose its plan, then add dishes.</p><button class="btn primary" id="newr2">+ New restaurant</button>` : `<p>Your restaurant is being set up by AR Menu. It will appear here as soon as it's ready.</p>`}</div>`}
   `, "rest");
   for (const id of ["newr", "newr2"]) document.getElementById(id)?.addEventListener("click", () => restaurantForm());
   document.getElementById("demo")?.addEventListener("click", (e) => importDemo(e.target));
@@ -198,12 +208,49 @@ function restaurantForm(r = null, preset = {}) {
       <label class="field"><span>Title · ${v}</span><input type="text" name="wt_${k}" dir="${k === "ar" ? "rtl" : "ltr"}" value="${esc((r.welcome_title || {})[k] || "")}" placeholder="${esc({ fr: "Bienvenue chez ", en: "Welcome to ", ar: "مرحبًا بكم في " }[k] + (r.name || "…"))}"></label>
       <label class="field"><span>Text · ${v}</span><input type="text" name="wx_${k}" dir="${k === "ar" ? "rtl" : "ltr"}" value="${esc((r.welcome_text || {})[k] || "")}" placeholder="${esc({ fr: "Pointez la caméra vers la table…", en: "Point your camera at the table…", ar: "وجّه الكاميرا نحو الطاولة…" }[k])}"></label></div>`).join("")}
     <label class="check"><input type="checkbox" name="active" ${r.active ? "checked" : ""}> Menu is live for customers</label>
-    ${isSuper() ? `<div class="card" style="margin-top:14px;background:#fff8ef"><label class="check"><input type="checkbox" name="ordering_enabled" ${r.ordering_enabled ? "checked" : ""}> <b>Ordering enabled</b> (super admin only)</label><small class="muted">Guests can send orders from the AR menu, and the restaurant gets an Orders tab with live notifications.</small></div>` : ""}
+    ${isSuper() ? (() => { const sub = one(r.sub) || {}; return `<div class="card" style="margin-top:14px;background:#fff8ef;display:grid;gap:4px">
+      <h3>Plan & subscription</h3><small class="muted">The plan decides whether the menu has the order button.</small>
+      <div class="grid2" style="margin-top:10px">
+        <label class="field"><span>Plan</span><select name="plan_id"><option value="">No plan yet</option>${S.plans.map((p) => `<option value="${p.id}" ${p.id === sub.plan_id ? "selected" : ""}>${esc(p.name)}${p.includes_ordering ? " · with ordering" : ""}</option>`).join("")}</select></label>
+        <label class="field"><span>Status</span><select name="sub_status">${["pending", "active", "paused", "cancelled"].map((k) => `<option ${k === (sub.status || "pending") ? "selected" : ""}>${k}</option>`).join("")}</select></label>
+        <label class="field"><span>Coupon code</span><div class="row" style="flex-wrap:nowrap"><input type="text" name="coupon" value="${esc(sub.coupon_code || "")}" placeholder="Optional" style="text-transform:uppercase"><button type="button" class="btn small" id="applyc">Apply</button></div><small id="cinfo" class="muted"></small></label>
+        <label class="field"><span>Start date</span><input type="text" name="started_on" value="${esc(sub.started_on || "")}" placeholder="YYYY-MM-DD"></label>
+        <label class="field"><span>Setup fee (one-time)</span><input type="number" name="setup_price" min="0" step="1" value="${sub.setup_price ?? ""}" placeholder="Plan price"></label>
+        <label class="field"><span>Monthly subscription</span><input type="number" name="monthly_price" min="0" step="1" value="${sub.monthly_price ?? ""}" placeholder="Plan price"></label>
+      </div><small class="muted" id="pinfo"></small>
+      <label class="field" style="margin:6px 0 0"><span>Internal note</span><input type="text" name="sub_note" value="${esc(sub.note || "")}" placeholder="Payment method, agreement…"></label></div>`; })() : ""}
     ${isSuper() ? `<label class="field" style="margin-top:12px"><span>Owner's email</span><input type="email" name="owner_email" value="${esc(r.owner?.email || r.owner_email || "")}" placeholder="owner@restaurant.ma"><small>If this person has no account yet, the restaurant is linked to them automatically when they sign up with this email.</small></label>` : ""}
     <div class="foot">${edit ? `<button type="button" class="btn danger" id="delr">Delete</button><span class="spacer"></span>` : ""}<button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">${edit ? "Save" : "Create restaurant"}</button></div>
   </form>`);
   const f = document.getElementById("rf"), err = document.getElementById("rferr");
   let slugTouched = edit;
+  let coupon = null;
+  if (isSuper()) {
+    const sub = one(r.sub) || {};
+    const plan = () => S.plans.find((p) => p.id === f.plan_id.value);
+    const refresh = (overwrite) => {
+      const p = plan(); if (!p) { document.getElementById("pinfo").textContent = ""; return; }
+      const s1 = applyCoupon(+p.setup_price || 0, coupon, "setup"), m1 = applyCoupon(+p.price_month || 0, coupon, "monthly");
+      if (overwrite) { f.setup_price.value = +p.setup_price ? s1 : ""; f.monthly_price.value = +p.price_month ? m1 : ""; }
+      document.getElementById("pinfo").textContent = `Plan price: setup ${priceOr(p.setup_price, p.currency)} · monthly ${priceOr(p.price_month, p.currency)}${coupon ? ` → with ${coupon.code}: ${priceOr(s1, p.currency)} · ${priceOr(m1, p.currency)}` : ""}`;
+    };
+    const checkCoupon = async () => {
+      const code = f.coupon.value.trim().toUpperCase(); f.coupon.value = code; const info = document.getElementById("cinfo");
+      if (!code) { coupon = null; info.textContent = ""; refresh(true); return; }
+      const c = (await sb.from("coupons").select("*").eq("code", code).maybeSingle()).data;
+      const today = new Date().toISOString().slice(0, 10);
+      const bad = !c ? "Unknown code" : !c.active ? "Inactive" : c.starts_on && today < c.starts_on ? "Not started yet" : c.ends_on && today > c.ends_on ? "Expired"
+        : c.max_uses && c.used_count >= c.max_uses && c.id !== sub.coupon_id ? "Already used up" : c.plan_id && f.plan_id.value && c.plan_id !== f.plan_id.value ? "Not valid for this plan" : "";
+      coupon = bad ? null : c; info.textContent = bad || couponLabel(c); info.style.color = bad ? "var(--danger)" : "#1d6b47"; refresh(true);
+    };
+    f.plan_id.onchange = () => (coupon ? checkCoupon() : refresh(true));
+    document.getElementById("applyc").onclick = checkCoupon;
+    if (sub.coupon_id) sb.from("coupons").select("*").eq("id", sub.coupon_id).maybeSingle().then(({ data }) => { if (data) { f.coupon.value = data.code; coupon = data; document.getElementById("cinfo").textContent = couponLabel(data); refresh(false); } });
+    else refresh(!sub.plan_id);
+    f._sub = () => ({ plan_id: f.plan_id.value || null, coupon_id: coupon?.id || null, status: f.sub_status.value,
+      setup_price: f.setup_price.value === "" ? null : +f.setup_price.value, monthly_price: f.monthly_price.value === "" ? null : +f.monthly_price.value,
+      started_on: /^\d{4}-\d{2}-\d{2}$/.test(f.started_on.value.trim()) ? f.started_on.value.trim() : null, note: f.sub_note.value.trim() || null, currency: plan()?.currency || "MAD" });
+  }
   f.addEventListener("change", (e) => { if (e.target.name === "lang") f.querySelectorAll("[data-wl]").forEach((g) => (g.hidden = !f.querySelector(`input[name=lang][value=${g.dataset.wl}]`).checked)); });
   f.slug.addEventListener("input", () => { slugTouched = true; f.slug.value = slugify(f.slug.value) || f.slug.value.toLowerCase(); document.getElementById("slugp").textContent = f.slug.value || "…"; });
   f.name.addEventListener("input", () => { if (!slugTouched) { f.slug.value = slugify(f.name.value); document.getElementById("slugp").textContent = f.slug.value || "…"; } });
@@ -225,7 +272,6 @@ function restaurantForm(r = null, preset = {}) {
     const btn = f.querySelector("button[type=submit]"); btn.disabled = true;
     try {
       if (isSuper()) {
-        row.ordering_enabled = f.ordering_enabled.checked;
         const email = f.owner_email.value.trim().toLowerCase();
         row.owner_email = email || null;
         if (email) { const p = (await sb.from("profiles").select("id").ilike("email", email).maybeSingle()).data; row.owner_id = p?.id || null; }
@@ -234,6 +280,7 @@ function restaurantForm(r = null, preset = {}) {
       let saved;
       if (edit) saved = check(await sb.from("restaurants").update(row).eq("id", r.id).select().single());
       else saved = check(await sb.from("restaurants").insert(row).select().single());
+      if (isSuper()) check(await sb.from("subscriptions").upsert({ restaurant_id: saved.id, ...f._sub() }));
       const logo = f.logo.files[0];
       if (logo) {
         const path = `${saved.id}/logo-${Date.now()}.${logo.name.split(".").pop().toLowerCase()}`;
@@ -250,7 +297,7 @@ function restaurantForm(r = null, preset = {}) {
 
 /* ---------- restaurant detail ---------- */
 async function restaurantView(id, tab) {
-  const r = check(await sb.from("restaurants").select("*, owner:profiles!restaurants_owner_id_fkey(email,full_name)").eq("id", id).maybeSingle());
+  const r = check(await sb.from("restaurants").select("*, owner:profiles!restaurants_owner_id_fkey(email,full_name), sub:subscriptions(*)").eq("id", id).maybeSingle());
   if (!r) { location.hash = "#/"; return; }
   const cats = check(await sb.from("categories").select("*").eq("restaurant_id", id).order("position"));
   const items = check(await sb.from("items").select("*").eq("restaurant_id", id).order("position"));
@@ -456,66 +503,128 @@ function statsTab(r, items, L) {
 
 /* ---------- users (super admin) ---------- */
 async function usersView() {
-  const users = check(await sb.from("profiles").select("*, restaurants:restaurants!restaurants_owner_id_fkey(count)").order("created_at"));
-  app.innerHTML = shell(`<div class="head"><div><h1>Users</h1><p>${users.length} account${users.length === 1 ? "" : "s"}. To add an owner, create a restaurant with their email — they get access as soon as they sign up.</p></div></div>
-    <div class="card scroll"><table><thead><tr><th>User</th><th>Role</th><th>Plan</th><th class="num">Restaurants</th><th>Status</th><th></th></tr></thead><tbody>
+  const users = check(await sb.from("profiles").select("*, restaurants:restaurants!restaurants_owner_id_fkey(name)").order("created_at"));
+  app.innerHTML = shell(`<div class="head"><div><h1>Users</h1><p>${users.length} account${users.length === 1 ? "" : "s"}. To add an owner, create their restaurant with their email: they get access as soon as they sign up.</p></div></div>
+    <div class="card scroll"><table><thead><tr><th>User</th><th>Role</th><th>Restaurants</th><th>Status</th><th></th></tr></thead><tbody>
     ${users.map((u) => `<tr><td><b>${esc(u.full_name || "—")}</b><br><span class="muted" style="font-size:13px">${esc(u.email)}</span></td>
       <td><select data-role="${u.id}" ${u.id === S.me.id ? "disabled" : ""}><option value="owner" ${u.role === "owner" ? "selected" : ""}>Owner</option><option value="super_admin" ${u.role === "super_admin" ? "selected" : ""}>Super admin</option></select></td>
-      <td><select data-plan="${u.id}"><option value="">No plan</option>${S.plans.map((p) => `<option value="${p.id}" ${p.id === u.plan_id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></td>
-      <td class="num">${u.restaurants?.[0]?.count ?? 0}</td>
+      <td>${(u.restaurants || []).map((x) => esc(x.name)).join(", ") || `<span class="muted">—</span>`}</td>
       <td>${u.disabled ? `<span class="pill red">Disabled</span>` : `<span class="pill green">Active</span>`}</td>
       <td>${u.id === S.me.id ? "" : `<button class="btn small" data-toggle="${u.id}" data-to="${!u.disabled}">${u.disabled ? "Enable" : "Disable"}</button>`}</td></tr>`).join("")}
     </tbody></table></div>`, "users");
   const upd = (id, patch, msg) => guard(async () => { check(await sb.from("profiles").update(patch).eq("id", id)); toast(msg); });
   app.querySelectorAll("[data-role]").forEach((s) => (s.onchange = () => upd(s.dataset.role, { role: s.value }, "Role updated.")));
-  app.querySelectorAll("[data-plan]").forEach((s) => (s.onchange = () => upd(s.dataset.plan, { plan_id: s.value || null }, "Plan updated.")));
   app.querySelectorAll("[data-toggle]").forEach((b) => (b.onclick = async () => { await upd(b.dataset.toggle, { disabled: b.dataset.to === "true" }, "Updated."); route(); }));
 }
 
 /* ---------- plans (super admin) ---------- */
 async function plansView() {
-  const plans = check(await sb.from("plans").select("*").order("price_month"));
-  const counts = check(await sb.from("profiles").select("plan_id"));
-  app.innerHTML = shell(`<div class="head"><div><h1>Plans & pricing</h1><p>What restaurants pay and what they can do. New sign-ups get the default plan.</p></div><button class="btn primary" id="newp">+ New plan</button></div>
-    <div class="cards">${plans.map((p) => `<div class="card" style="display:grid;gap:8px">
-      <div class="row"><h3>${esc(p.name)}</h3>${p.is_default ? `<span class="pill green">Default</span>` : ""}${p.active ? "" : `<span class="pill">Archived</span>`}</div>
-      <div style="font:700 28px Fraunces,serif">${esc(money(p.price_month, p.currency))}<span class="muted" style="font:400 14px Outfit"> / month</span></div>
-      <div class="muted" style="font-size:14px">${p.max_items == null ? "Unlimited dishes" : `Up to ${p.max_items} dishes`} · ${p.max_restaurants} restaurant${p.max_restaurants > 1 ? "s" : ""}</div>
-      <div class="muted" style="font-size:13px">${counts.filter((c) => c.plan_id === p.id).length} users</div>
-      <button class="btn small" data-editp="${p.id}" style="justify-self:start">Edit</button></div>`).join("")}</div>`, "plans");
+  const plans = check(await sb.from("plans").select("*").order("position"));
+  const subs = check(await sb.from("subscriptions").select("plan_id,status"));
+  app.innerHTML = shell(`<div class="head"><div><h1>Plans</h1><p>Each plan has a one-time setup fee (implementation and 3D dishes) and a monthly subscription. A price of 0 shows as “on quote” on the homepage.</p></div><button class="btn" id="newp">+ New plan</button></div>
+    <div class="cards">${plans.map((p) => `<div class="card" style="display:grid;gap:10px">
+      <div class="row"><h3>${esc(p.name)}</h3>${p.includes_ordering ? `<span class="pill gold">With ordering</span>` : `<span class="pill">Menu only</span>`}${p.active ? "" : `<span class="pill">Hidden</span>`}</div>
+      <div><div class="muted" style="font-size:13px">Setup fee</div><div style="font:700 26px Fraunces,serif">${esc(priceOr(p.setup_price, p.currency))}</div></div>
+      <div><div class="muted" style="font-size:13px">Monthly subscription</div><div style="font:700 26px Fraunces,serif">${esc(priceOr(p.price_month, p.currency))}${+p.price_month ? `<span class="muted" style="font:400 14px Outfit"> / month</span>` : ""}</div></div>
+      <p class="muted" style="margin:0;font-size:14px">${esc((p.description || {}).fr || "")}</p>
+      <ul style="margin:0;padding-left:18px;font-size:14px">${((p.features || {}).fr || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+      <div class="muted" style="font-size:13px">${subs.filter((x) => x.plan_id === p.id).length} restaurant(s) on this plan</div>
+      <button class="btn small" data-editp="${p.id}" style="justify-self:start">Edit plan</button></div>`).join("")}</div>`, "plans");
   document.getElementById("newp").onclick = () => planForm();
   app.querySelectorAll("[data-editp]").forEach((b) => (b.onclick = () => planForm(plans.find((p) => p.id === b.dataset.editp))));
 }
 function planForm(p = null) {
-  const edit = !!p; p = p || { name: "", price_month: 0, currency: "MAD", max_items: null, max_restaurants: 1, is_default: false, active: true };
+  const edit = !!p; p = p || { name: "", setup_price: 0, price_month: 0, currency: "MAD", includes_ordering: false, active: true, position: S.plans.length + 1, description: {}, features: {} };
+  const d = p.description || {}, ft = p.features || {};
   openModal(`<form id="pf" novalidate><div class="bar"><h2>${edit ? "Edit plan" : "New plan"}</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
     <label class="field"><span>Name</span><input type="text" name="name" value="${esc(p.name)}" required></label>
-    <div class="grid2"><label class="field"><span>Price per month</span><input type="number" name="price" min="0" step="1" value="${p.price_month}"></label>
-      <label class="field"><span>Currency</span><select name="currency">${["MAD", "EUR", "USD"].map((c) => `<option ${c === p.currency ? "selected" : ""}>${c}</option>`).join("")}</select></label>
-      <label class="field"><span>Max dishes per restaurant</span><input type="number" name="max_items" min="1" value="${p.max_items ?? ""}" placeholder="Unlimited"></label>
-      <label class="field"><span>Max restaurants</span><input type="number" name="max_restaurants" min="1" value="${p.max_restaurants}"></label></div>
-    <label class="check"><input type="checkbox" name="is_default" ${p.is_default ? "checked" : ""}> Default plan for new sign-ups</label>
-    <label class="check"><input type="checkbox" name="active" ${p.active ? "checked" : ""}> Available</label>
-    <div class="foot"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save plan</button></div></form>`);
-  const f = document.getElementById("pf");
+    <div class="grid3"><label class="field"><span>Setup fee (one-time)</span><input type="number" name="setup" min="0" step="1" value="${+p.setup_price || ""}" placeholder="0 = on quote"></label>
+      <label class="field"><span>Monthly subscription</span><input type="number" name="monthly" min="0" step="1" value="${+p.price_month || ""}" placeholder="0 = on quote"></label>
+      <label class="field"><span>Currency</span><select name="currency">${["MAD", "EUR", "USD"].map((c) => `<option ${c === p.currency ? "selected" : ""}>${c}</option>`).join("")}</select></label></div>
+    <label class="check"><input type="checkbox" name="ordering" ${p.includes_ordering ? "checked" : ""}> <b>Includes the order button</b> (table ordering + Orders tab)</label>
+    <label class="check"><input type="checkbox" name="active" ${p.active ? "checked" : ""}> Shown on the homepage</label>
+    <div class="grid2" style="margin-top:12px"><label class="field"><span>Description · Français</span><textarea name="dfr">${esc(d.fr || "")}</textarea></label><label class="field"><span>Description · English</span><textarea name="den">${esc(d.en || "")}</textarea></label>
+      <label class="field"><span>Features · Français (one per line)</span><textarea name="ffr" style="min-height:130px">${esc((ft.fr || []).join("\n"))}</textarea></label><label class="field"><span>Features · English (one per line)</span><textarea name="fen" style="min-height:130px">${esc((ft.en || []).join("\n"))}</textarea></label></div>
+    <label class="field" style="max-width:160px"><span>Order on the page</span><input type="number" name="position" min="0" value="${p.position || 0}"></label>
+    <div class="foot">${edit ? `<button type="button" class="btn danger" id="delp">Delete</button><span class="spacer"></span>` : ""}<button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save plan</button></div></form>`);
+  const f = document.getElementById("pf"), lines = (t) => t.split("\n").map((x) => x.trim()).filter(Boolean);
+  document.getElementById("delp")?.addEventListener("click", () => confirmBox(`Delete “${p.name}”?`, "Restaurants on this plan keep their agreed prices but lose their plan link (and the order button, if it had one).", "Delete plan", () => guard(async () => {
+    check(await sb.from("plans").delete().eq("id", p.id)); S.plans = (await sb.from("plans").select("*").order("position")).data || []; toast("Plan deleted."); route(); })));
   f.onsubmit = (e) => { e.preventDefault(); guard(async () => {
-    const row = { name: f.name.value.trim() || "Plan", price_month: +f.price.value || 0, currency: f.currency.value, max_items: f.max_items.value ? +f.max_items.value : null, max_restaurants: Math.max(1, +f.max_restaurants.value || 1), is_default: f.is_default.checked, active: f.active.checked };
-    if (row.is_default) check(await sb.from("plans").update({ is_default: false }).neq("id", p.id || "00000000-0000-0000-0000-000000000000"));
+    const row = { name: f.name.value.trim() || "Plan", setup_price: +f.setup.value || 0, price_month: +f.monthly.value || 0, currency: f.currency.value, includes_ordering: f.ordering.checked, active: f.active.checked,
+      position: +f.position.value || 0, description: { fr: f.dfr.value.trim(), en: f.den.value.trim() }, features: { fr: lines(f.ffr.value), en: lines(f.fen.value) } };
     check(edit ? await sb.from("plans").update(row).eq("id", p.id) : await sb.from("plans").insert(row));
-    S.plans = (await sb.from("plans").select("*").order("price_month")).data || [];
+    S.plans = (await sb.from("plans").select("*").order("position")).data || [];
     toast("Plan saved."); route();
   }); };
 }
 
+/* ---------- coupons (super admin) ---------- */
+function couponState(c) {
+  const today = new Date().toISOString().slice(0, 10);
+  if (!c.active) return ["Off", ""];
+  if (c.ends_on && today > c.ends_on) return ["Expired", ""];
+  if (c.starts_on && today < c.starts_on) return ["Scheduled", "gold"];
+  if (c.max_uses && c.used_count >= c.max_uses) return ["Used up", ""];
+  return ["Active", "green"];
+}
+async function couponsView() {
+  const list = check(await sb.from("coupons").select("*").order("created_at", { ascending: false }));
+  app.innerHTML = shell(`<div class="head"><div><h1>Coupons & discounts</h1><p>Discount codes for the setup fee, the monthly subscription or both. Customers can type a code in the quote form; you apply it in a restaurant's plan settings.</p></div><button class="btn primary" id="newc">+ New coupon</button></div>
+    ${list.length ? `<div class="card scroll"><table><thead><tr><th>Code</th><th>Discount</th><th>Plan</th><th>Valid</th><th class="num">Used</th><th>Status</th><th></th></tr></thead><tbody>
+      ${list.map((c) => { const st = couponState(c); return `<tr><td><b style="font-family:monospace;font-size:15px">${esc(c.code)}</b>${c.description ? `<br><span class="muted" style="font-size:13px">${esc(c.description)}</span>` : ""}</td>
+        <td>${esc(couponLabel(c))}</td><td>${esc(S.plans.find((p) => p.id === c.plan_id)?.name || "Any plan")}</td>
+        <td style="font-size:13px">${c.starts_on || c.ends_on ? `${esc(c.starts_on || "…")} → ${esc(c.ends_on || "…")}` : "Always"}</td>
+        <td class="num">${c.used_count}${c.max_uses ? ` / ${c.max_uses}` : ""}</td><td><span class="pill ${st[1]}">${st[0]}</span></td>
+        <td><button class="btn small" data-editc="${c.id}">Edit</button></td></tr>`; }).join("")}</tbody></table></div>`
+    : `<div class="card empty"><h3>No coupons yet</h3><p>Create a code such as LAUNCH20 for −20% on the setup fee.</p></div>`}`, "coupons");
+  document.getElementById("newc").onclick = () => couponForm();
+  app.querySelectorAll("[data-editc]").forEach((b) => (b.onclick = () => couponForm(list.find((c) => c.id === b.dataset.editc))));
+}
+function couponForm(c = null) {
+  const edit = !!c; c = c || { code: "", description: "", kind: "percent", value: 10, applies_to: "setup", plan_id: null, max_uses: null, starts_on: null, ends_on: null, active: true, used_count: 0 };
+  const gen = () => "AR" + Math.random().toString(36).slice(2, 8).toUpperCase();
+  openModal(`<form id="cf" novalidate><div class="bar"><h2>${edit ? "Edit coupon" : "New coupon"}</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
+    <div class="err" id="cferr" hidden></div>
+    <div class="grid2"><label class="field"><span>Code</span><div class="row" style="flex-wrap:nowrap"><input type="text" name="code" value="${esc(c.code)}" placeholder="LAUNCH20" style="text-transform:uppercase;font-family:monospace">${edit ? "" : `<button type="button" class="btn small" id="genc">Generate</button>`}</div><small>Letters, numbers, - and _ (3–32).</small></label>
+      <label class="field"><span>Description (internal)</span><input type="text" name="description" value="${esc(c.description || "")}" placeholder="Launch offer Casablanca"></label>
+      <label class="field"><span>Type</span><select name="kind"><option value="percent" ${c.kind === "percent" ? "selected" : ""}>Percentage (%)</option><option value="fixed" ${c.kind === "fixed" ? "selected" : ""}>Fixed amount (MAD)</option></select></label>
+      <label class="field"><span>Value</span><input type="number" name="value" min="1" step="1" value="${+c.value}"></label>
+      <label class="field"><span>Applies to</span><select name="applies_to"><option value="setup" ${c.applies_to === "setup" ? "selected" : ""}>Setup fee</option><option value="monthly" ${c.applies_to === "monthly" ? "selected" : ""}>Monthly subscription</option><option value="both" ${c.applies_to === "both" ? "selected" : ""}>Both</option></select></label>
+      <label class="field"><span>Plan</span><select name="plan_id"><option value="">Any plan</option>${S.plans.map((p) => `<option value="${p.id}" ${p.id === c.plan_id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
+      <label class="field"><span>Starts (optional)</span><input type="text" name="starts_on" value="${esc(c.starts_on || "")}" placeholder="YYYY-MM-DD"></label>
+      <label class="field"><span>Ends (optional)</span><input type="text" name="ends_on" value="${esc(c.ends_on || "")}" placeholder="YYYY-MM-DD"></label>
+      <label class="field"><span>Max uses (optional)</span><input type="number" name="max_uses" min="1" value="${c.max_uses ?? ""}" placeholder="Unlimited"><small>Used ${c.used_count} time(s) so far.</small></label></div>
+    <label class="check"><input type="checkbox" name="active" ${c.active ? "checked" : ""}> Active</label>
+    <div class="foot">${edit ? `<button type="button" class="btn danger" id="delc">Delete</button><span class="spacer"></span>` : ""}<button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save coupon</button></div></form>`);
+  const f = document.getElementById("cf"), err = document.getElementById("cferr"), date = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v.trim()) ? v.trim() : null);
+  document.getElementById("genc")?.addEventListener("click", () => (f.code.value = gen()));
+  f.code.addEventListener("input", () => (f.code.value = f.code.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "")));
+  document.getElementById("delc")?.addEventListener("click", () => confirmBox(`Delete ${c.code}?`, "Restaurants that already used it keep their agreed prices.", "Delete coupon", () => guard(async () => { check(await sb.from("coupons").delete().eq("id", c.id)); toast("Coupon deleted."); route(); })));
+  f.onsubmit = async (e) => { e.preventDefault(); err.hidden = true;
+    const row = { code: f.code.value.trim().toUpperCase(), description: f.description.value.trim() || null, kind: f.kind.value, value: +f.value.value, applies_to: f.applies_to.value,
+      plan_id: f.plan_id.value || null, starts_on: date(f.starts_on.value), ends_on: date(f.ends_on.value), max_uses: f.max_uses.value ? +f.max_uses.value : null, active: f.active.checked };
+    if (!/^[A-Z0-9_-]{3,32}$/.test(row.code)) { err.textContent = "The code needs 3–32 letters, numbers, - or _."; err.hidden = false; return; }
+    if (!(row.value > 0) || (row.kind === "percent" && row.value > 100)) { err.textContent = "Enter a value above 0 (and at most 100 for a percentage)."; err.hidden = false; return; }
+    const res = edit ? await sb.from("coupons").update(row).eq("id", c.id) : await sb.from("coupons").insert(row);
+    if (res.error) { err.textContent = /duplicate/i.test(res.error.message) ? "That code already exists." : friendly(res.error); err.hidden = false; return; }
+    toast("Coupon saved."); closeModal(); route();
+  };
+}
+
 /* ---------- account ---------- */
-function accountView() {
-  const plan = S.plans.find((p) => p.id === S.me.plan_id);
+async function accountView() {
+  const mine = isSuper() ? [] : check(await sb.from("restaurants").select("name, sub:subscriptions(*)").eq("owner_id", S.me.id));
   app.innerHTML = shell(`<div class="head"><div><h1>Account</h1></div></div>
     <div class="grid2"><form class="card" id="af"><h3 style="margin-bottom:14px">Profile</h3>
       <label class="field"><span>Name</span><input type="text" name="full_name" value="${esc(S.me.full_name || "")}"></label>
       <label class="field"><span>Email</span><input type="email" value="${esc(S.me.email || "")}" disabled></label>
       <button class="btn primary">Save</button></form>
-    <div class="card"><h3 style="margin-bottom:14px">Plan</h3>${isSuper() ? `<div style="font:700 24px Fraunces,serif">Super admin</div><p class="muted">No limits. You manage all restaurants, users and plans.</p>` : plan ? `<div style="font:700 24px Fraunces,serif">${esc(plan.name)}</div><p class="muted">${esc(money(plan.price_month, plan.currency))} / month · ${plan.max_items == null ? "unlimited dishes" : `up to ${plan.max_items} dishes`}</p>` : `<p class="muted">No plan assigned.</p>`}
+    <div class="card"><h3 style="margin-bottom:14px">${isSuper() ? "Role" : "Plan"}</h3>
+      ${isSuper() ? `<div style="font:700 24px Fraunces,serif">Super admin</div><p class="muted">No limits. You manage all restaurants, plans, coupons and users.</p>`
+        : mine.length ? mine.map((r) => { const s1 = one(r.sub), pl = S.plans.find((p) => p.id === s1?.plan_id); return `<div style="margin-bottom:12px"><b>${esc(r.name)}</b><div style="font:700 20px Fraunces,serif">${esc(pl?.name || "Plan being set up")}</div>
+          ${s1 ? `<p class="muted" style="margin:2px 0">Setup: ${esc(priceOr(s1.setup_price, s1.currency, "—"))} · Monthly: ${esc(priceOr(s1.monthly_price, s1.currency, "—"))} · ${esc(s1.status)}</p>` : ""}</div>`; }).join("")
+        : `<p class="muted">No restaurant yet.</p>`}
       <form id="pwf" style="margin-top:18px"><label class="field"><span>New password</span><input type="password" name="pw" minlength="8" autocomplete="new-password"></label><button class="btn">Change password</button></form></div></div>`, "account");
   document.getElementById("af").onsubmit = (e) => { e.preventDefault(); guard(async () => { check(await sb.from("profiles").update({ full_name: e.target.full_name.value.trim() }).eq("id", S.me.id)); S.me.full_name = e.target.full_name.value.trim(); toast("Saved."); }); };
   document.getElementById("pwf").onsubmit = (e) => { e.preventDefault(); const pw = e.target.pw.value; if (pw.length < 8) return toast("Use at least 8 characters.", true);
@@ -640,6 +749,7 @@ async function leadsView() {
         <div class="row"><h3>${esc(l.business)}</h3><span class="spacer"></span><span class="pill ${LST[l.status][1]}">${LST[l.status][0]}</span></div>
         <div class="muted" style="font-size:14px">${esc(l.name)} · ${esc(l.kind || "")}${l.city ? " · " + esc(l.city) : ""} · ${esc(l.dishes || "?")} dishes</div>
         <div class="muted" style="font-size:13px">${new Date(l.created_at).toLocaleString()} · ${esc((l.lang || "").toUpperCase())}</div>
+        ${l.plan_id || l.coupon_code ? `<div class="row" style="gap:6px">${l.plan_id ? `<span class="pill gold">${esc(S.plans.find((p) => p.id === l.plan_id)?.name || "Plan")}</span>` : ""}${l.coupon_code ? `<span class="pill green">Code ${esc(l.coupon_code)}</span>` : ""}</div>` : ""}
         ${l.wants?.length ? `<div class="row" style="gap:6px">${l.wants.map((w) => `<span class="pill">${esc(WANTS[w] || w)}</span>`).join("")}</div>` : ""}
         ${l.message ? `<div style="background:#fff8ef;padding:8px 10px;border-radius:10px;font-size:14px;white-space:pre-wrap">${esc(l.message)}</div>` : ""}
         <div class="row" style="gap:6px">
@@ -652,5 +762,6 @@ async function leadsView() {
   app.querySelectorAll("[data-ls]").forEach((sel) => (sel.onchange = () => guard(async () => { check(await sb.from("leads").update({ status: sel.value }).eq("id", sel.dataset.ls)); toast("Status updated."); route(); })));
   app.querySelectorAll("[data-ld]").forEach((b) => (b.onclick = () => confirmBox("Delete this request?", "It's removed from the list for good.", "Delete", () => guard(async () => { check(await sb.from("leads").delete().eq("id", b.dataset.ld)); toast("Deleted."); route(); }))));
   app.querySelectorAll("[data-lr]").forEach((b) => (b.onclick = () => { const l = leads.find((x) => x.id === b.dataset.lr);
-    restaurantForm(null, { name: l.business, slug: slugify(l.business), city: l.city || "", owner_email: l.email || "" }); }));
+    restaurantForm(null, { name: l.business, slug: slugify(l.business), city: l.city || "", owner_email: l.email || "", sub: { plan_id: l.plan_id, coupon_code: l.coupon_code || "" } });
+    if (l.coupon_code) setTimeout(() => document.getElementById("applyc")?.click(), 50); }));
 }

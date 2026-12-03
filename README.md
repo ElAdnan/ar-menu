@@ -26,3 +26,9 @@ Current menu: two real photogrammetry scans, `models/pizza.glb` and `models/sush
 - Owners get an **Orders** tab with live updates, sound and browser notifications, and statuses New → Preparing → Ready → Served / Cancelled.
 - POS: owners can request a POS connection (Clover, Square, Lightspeed, SumUp, Toast, other). It's shown to the super admin as "POS request" on the restaurant card; the integration itself is not built yet.
 - SQL: `supabase/ordering.sql`
+
+## Plans, subscriptions & coupons
+- Two plans (edit in Dashboard → Plans): **Menu 3D** and **Menu 3D + Commande**. Each has a one-time setup fee (implementation + 3D dishes) and a monthly subscription; 0 shows as "on quote".
+- Each restaurant has one subscription (Restaurant settings → Plan & subscription): plan, coupon, agreed setup/monthly price, status, start date. The order button follows the plan automatically.
+- Coupons (Dashboard → Coupons): % or fixed amount, on setup / monthly / both, optional plan, dates and max uses. Guests can check a code in the quote form.
+- Only the super admin creates restaurants. SQL: `supabase/plans_coupons.sql`
