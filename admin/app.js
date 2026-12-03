@@ -41,7 +41,8 @@ async function guard(fn) { try { return await fn(); } catch (e) { console.error(
 
 /* ---------- state ---------- */
 const S = { session: null, me: null, plans: [] };
-const isSuper = () => S.me?.role === "super_admin";
+const realSuper = () => S.me?.role === "super_admin";
+const isSuper = () => realSuper() && !S.preview;
 
 /* ---------- boot ---------- */
 if (SUPABASE_URL.startsWith("__")) {
@@ -70,6 +71,7 @@ async function route() {
   try {
     if (!a) return await restaurantsView();
     if (a === "r" && b) return await restaurantView(b, c || "items");
+    if (a === "analytics" && isSuper()) return await analyticsView();
     if (a === "leads" && isSuper()) return await leadsView();
     if (a === "users" && isSuper()) return await usersView();
     if (a === "plans" && isSuper()) return await plansView();
@@ -80,15 +82,15 @@ async function route() {
 }
 
 function shell(content, active = "") {
-  const nav = [["#/", "Restaurants", "rest"], ...(isSuper() ? [["#/leads", `Quote requests${S.newLeads ? ` <span class="pill red">${S.newLeads}</span>` : ""}`, "leads"], ["#/plans", "Plans", "plans"], ["#/coupons", "Coupons", "coupons"], ["#/users", "Users", "users"]] : []), ["#/account", "Account", "account"]];
+  const nav = [["#/", "Restaurants", "rest"], ...(isSuper() ? [["#/analytics", "Analytics", "analytics"], ["#/leads", `Quote requests${S.newLeads ? ` <span class="pill red">${S.newLeads}</span>` : ""}`, "leads"], ["#/plans", "Plans", "plans"], ["#/coupons", "Coupons", "coupons"], ["#/users", "Users", "users"]] : []), ["#/account", "Account", "account"]];
   return `<div class="shell"><nav class="side" aria-label="Main">
     <div class="logo">AR Menu</div>
     ${nav.map(([href, label, k]) => `<a href="${href}" class="${active === k ? "on" : ""}">${label}</a>`).join("")}
-    <div class="me"><span>${esc(S.me?.email || "")}${isSuper() ? " · super admin" : ""}</span><button data-act="logout">Sign out</button></div>
-  </nav><main class="main">${content}</main></div>`;
+    <div class="me"><span>${esc(S.preview ? `Preview · ${S.preview.owner || "owner"}` : S.me?.email || "")}${isSuper() ? " · super admin" : ""}</span><button data-act="logout">Sign out</button></div>
+  </nav><main class="main">${S.preview ? `<div class="card" style="background:#fff3d6;border-color:#f0c36b;margin-bottom:18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><b>Owner preview</b><span class="muted" style="flex:1;min-width:200px">You see ${esc(S.preview.name)} exactly as its owner does. Changes you make here are real.</span><button class="btn small dark" data-act="endpreview">Exit preview</button></div>` : ""}${content}</main></div>`;
 }
 
-app.addEventListener("click", (e) => { if (e.target.closest("[data-act=logout]")) sb.auth.signOut(); });
+app.addEventListener("click", (e) => { if (e.target.closest("[data-act=logout]")) sb.auth.signOut(); if (e.target.closest("[data-act=endpreview]")) { const id = S.preview.rid; S.preview = null; location.hash = `#/r/${id}`; route(); } });
 
 /* ---------- auth ---------- */
 function authView(mode = "login", err = "") {
@@ -131,7 +133,7 @@ function authView(mode = "login", err = "") {
 /* ---------- restaurants list ---------- */
 async function restaurantsView() {
   let q = sb.from("restaurants").select("*, items(count), owner:profiles!restaurants_owner_id_fkey(email,full_name), sub:subscriptions(plan_id,status)").order("created_at");
-  if (!isSuper()) q = q.eq("owner_id", S.me.id);
+  if (S.preview) q = q.eq("id", S.preview.rid); else if (!isSuper()) q = q.eq("owner_id", S.me.id);
   const list = check(await q);
   app.innerHTML = shell(`
     <div class="head"><div><h1>${isSuper() ? "All restaurants" : "Your restaurants"}</h1><p>${list.length} restaurant${list.length === 1 ? "" : "s"}</p></div>
@@ -309,14 +311,17 @@ async function restaurantView(id, tab) {
   else if (tab === "categories") body = catsTab(r, cats, items, L);
   else if (tab === "qr") body = `<div class="row noprint" style="margin-bottom:14px"><p class="muted" style="margin:0">One QR code per table. Print this page, or tap a code to download it.</p><span class="spacer"></span><button class="btn dark" onclick="print()">Print all</button></div><div class="qrs" id="qrs"></div>`;
   else if (tab === "orders" && r.ordering_enabled) body = `<div id="ordersBox"><p class="muted">Loading orders…</p></div>`;
-  else body = statsTab(r, items, L);
+  else { const since = new Date(Date.now() - 30 * 864e5).toISOString();
+    const vis = (await sb.from("menu_visits").select("table_label,created_at").eq("restaurant_id", r.id).gte("created_at", since).limit(20000)).data || [];
+    body = statsTab(r, items, L, vis); }
   app.innerHTML = shell(`
     <div class="crumb"><a href="#/">Restaurants</a> /</div>
     <div class="head"><div><h1>${esc(r.name)}</h1><p>${r.active ? `<span class="pill green">Live</span>` : `<span class="pill">Hidden</span>`} <a href="${esc(link)}" target="_blank" rel="noopener">${esc(link.replace(/^https?:\/\//, ""))}</a></p></div>
-      <div class="row"><a class="btn" href="${esc(link)}" target="_blank" rel="noopener">Open menu</a><button class="btn" id="editr">Restaurant settings</button></div></div>
+      <div class="row">${isSuper() ? `<button class="btn" id="preview">Preview as owner</button>` : ""}<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">Open menu</a><button class="btn" id="editr">Restaurant settings</button></div></div>
     <nav class="tabs">${tabs.map(([k, v]) => `<a href="#/r/${id}/${k}" class="${tab === k ? "on" : ""}">${v}</a>`).join("")}</nav>
     ${body}`, "rest");
   document.getElementById("editr").onclick = () => restaurantForm(r);
+  document.getElementById("preview")?.addEventListener("click", () => { S.preview = { rid: r.id, name: r.name, owner: r.owner?.email || r.owner_email }; location.hash = "#/"; route(); });
   if (tab === "items") bindItems(r, cats, items);
   if (tab === "categories") bindCats(r, cats);
   if (tab === "qr") renderQRs(r);
@@ -493,10 +498,17 @@ async function renderQRs(r) {
 }
 
 /* ---------- stats ---------- */
-function statsTab(r, items, L) {
+function statsTab(r, items, L, vis = []) {
   const sorted = [...items].sort((a, b) => b.views - a.views), max = Math.max(1, ...items.map((i) => i.views));
   const total = items.reduce((s, i) => s + i.views, 0);
-  return `<div class="card"><h3 style="margin-bottom:4px">${total.toLocaleString()} dish views</h3><p class="muted" style="margin:0 0 16px">Counted each time a customer brings a dish onto their table.</p>
+  const days = [...Array(30)].map((_, i) => { const d = new Date(Date.now() - (29 - i) * 864e5).toISOString().slice(0, 10); return [d, vis.filter((v) => v.created_at.slice(0, 10) === d).length]; });
+  const dmax = Math.max(1, ...days.map((d) => d[1]));
+  const byTable = Object.entries(vis.reduce((a, v) => ((a[v.table_label || "—"] = (a[v.table_label || "—"] || 0) + 1), a), {})).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  return `<div class="grid2" style="margin-bottom:16px"><div class="card"><h3 style="margin-bottom:4px">${vis.length.toLocaleString()} menu scans</h3><p class="muted" style="margin:0 0 14px">Last 30 days · each QR scan or menu opening</p>
+      <div style="display:flex;align-items:flex-end;gap:3px;height:120px">${days.map(([d, n]) => `<div title="${d}: ${n}" style="flex:1;background:${n ? "var(--accent)" : "#efe6da"};height:${Math.max(3, (n / dmax) * 100)}%;border-radius:3px 3px 0 0"></div>`).join("")}</div>
+      <div class="row muted" style="font-size:12px;margin-top:6px"><span>${days[0][0].slice(5)}</span><span class="spacer"></span><span>today</span></div></div>
+    <div class="card"><h3 style="margin-bottom:12px">Scans by table</h3>${byTable.length ? byTable.map(([t, n]) => `<div style="margin-bottom:8px"><div class="row" style="font-size:14px"><span>${t === "—" ? "No table" : "Table " + esc(t)}</span><span class="spacer"></span><b>${n}</b></div><div class="progress"><i style="width:${(n / byTable[0][1]) * 100}%"></i></div></div>`).join("") : `<p class="muted">No scans yet.</p>`}</div></div>
+  <div class="card"><h3 style="margin-bottom:4px">${total.toLocaleString()} dish views</h3><p class="muted" style="margin:0 0 16px">Counted each time a customer brings a dish onto their table.</p>
     ${sorted.length ? sorted.map((i) => `<div style="margin-bottom:10px"><div class="row" style="font-size:14px"><span>${esc(t(i.name, L))}</span><span class="spacer"></span><b>${i.views}</b></div>
       <div class="progress"><i style="width:${(i.views / max) * 100}%"></i></div></div>`).join("") : `<p class="muted">No dishes yet.</p>`}</div>`;
 }
@@ -614,7 +626,7 @@ function couponForm(c = null) {
 
 /* ---------- account ---------- */
 async function accountView() {
-  const mine = isSuper() ? [] : check(await sb.from("restaurants").select("name, sub:subscriptions(*)").eq("owner_id", S.me.id));
+  const mine = isSuper() ? [] : check(await (S.preview ? sb.from("restaurants").select("name, sub:subscriptions(*)").eq("id", S.preview.rid) : sb.from("restaurants").select("name, sub:subscriptions(*)").eq("owner_id", S.me.id)));
   app.innerHTML = shell(`<div class="head"><div><h1>Account</h1></div></div>
     <div class="grid2"><form class="card" id="af"><h3 style="margin-bottom:14px">Profile</h3>
       <label class="field"><span>Name</span><input type="text" name="full_name" value="${esc(S.me.full_name || "")}"></label>
@@ -764,4 +776,70 @@ async function leadsView() {
   app.querySelectorAll("[data-lr]").forEach((b) => (b.onclick = () => { const l = leads.find((x) => x.id === b.dataset.lr);
     restaurantForm(null, { name: l.business, slug: slugify(l.business), city: l.city || "", owner_email: l.email || "", sub: { plan_id: l.plan_id, coupon_code: l.coupon_code || "" } });
     if (l.coupon_code) setTimeout(() => document.getElementById("applyc")?.click(), 50); }));
+}
+
+
+/* ---------- analytics (super admin) ---------- */
+async function analyticsView(days = +(sessionStorage.getItem("arm-an-days") || 30)) {
+  const since = new Date(Date.now() - days * 864e5).toISOString();
+  const [rests, subs, leads, orders, visits, items, coupons] = await Promise.all([
+    sb.from("restaurants").select("id,name,active,ordering_enabled,created_at"),
+    sb.from("subscriptions").select("*"),
+    sb.from("leads").select("status,created_at,plan_id"),
+    sb.from("orders").select("restaurant_id,total,status,created_at").gte("created_at", since).limit(20000),
+    sb.from("menu_visits").select("restaurant_id,created_at").gte("created_at", since).limit(50000),
+    sb.from("items").select("name,views,restaurant_id").order("views", { ascending: false }).limit(10),
+    sb.from("coupons").select("code,used_count,max_uses,active"),
+  ].map((p) => p.then(check)));
+  const rmap = Object.fromEntries(rests.map((r) => [r.id, r]));
+  const live = subs.filter((x) => x.status === "active");
+  const mrr = live.reduce((a, x) => a + (+x.monthly_price || 0), 0);
+  const setupBooked = subs.filter((x) => x.status !== "cancelled").reduce((a, x) => a + (+x.setup_price || 0), 0);
+  const okOrders = orders.filter((o) => o.status !== "cancelled");
+  const ordRev = okOrders.reduce((a, o) => a + +o.total, 0);
+  const leadsP = leads.filter((l) => l.created_at >= since), won = leads.filter((l) => l.status === "won").length;
+  const conv = leads.length ? Math.round((won / leads.length) * 100) : 0;
+  const series = [...Array(days)].map((_, i) => { const d = new Date(Date.now() - (days - 1 - i) * 864e5).toISOString().slice(0, 10);
+    return { d, v: visits.filter((x) => x.created_at.slice(0, 10) === d).length, o: orders.filter((x) => x.created_at.slice(0, 10) === d).length }; });
+  const per = rests.map((r) => ({ r, sub: subs.find((x) => x.restaurant_id === r.id), v: visits.filter((x) => x.restaurant_id === r.id).length,
+    o: okOrders.filter((x) => x.restaurant_id === r.id), })).sort((a, b) => b.v - a.v);
+  const kpi = (label, value, sub) => `<div class="card"><div class="muted" style="font-size:13px">${label}</div><div style="font:700 30px Fraunces,serif;line-height:1.15;margin:4px 0">${value}</div><div class="muted" style="font-size:13px">${sub}</div></div>`;
+  const bars = (rows) => { const mx = Math.max(1, ...rows.map((x) => x[1])); return rows.map(([k, n, extra]) => `<div style="margin-bottom:10px"><div class="row" style="font-size:14px"><span>${k}</span><span class="spacer"></span><b>${n}</b>${extra ? `<span class="muted" style="font-size:13px">&nbsp;${extra}</span>` : ""}</div><div class="progress"><i style="width:${(n / mx) * 100}%"></i></div></div>`).join(""); };
+  app.innerHTML = shell(`<div class="head"><div><h1>Analytics</h1><p>The whole platform at a glance.</p></div>
+      <div class="ltabs" style="margin:0">${[7, 30, 90].map((n) => `<button data-days="${n}" class="${n === days ? "on" : ""}">${n} days</button>`).join("")}</div></div>
+    <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(210px,1fr));margin-bottom:16px">
+      ${kpi("Monthly recurring revenue", esc(money(mrr, "MAD")), `${live.length} active subscription${live.length === 1 ? "" : "s"}`)}
+      ${kpi("Setup fees signed", esc(money(setupBooked, "MAD")), `${subs.filter((x) => x.status !== "cancelled").length} restaurants`)}
+      ${kpi("Menu scans", visits.length.toLocaleString(), `last ${days} days`)}
+      ${kpi("Orders", okOrders.length.toLocaleString(), `${esc(money(ordRev, "MAD"))} ordered through menus`)}
+      ${kpi("Quote requests", leadsP.length, `${conv}% won overall (${won}/${leads.length})`)}
+      ${kpi("Restaurants", rests.length, `${rests.filter((r) => r.active).length} live · ${rests.filter((r) => r.ordering_enabled).length} with ordering`)}
+    </div>
+    <div class="card" style="margin-bottom:16px"><div class="row"><h3>Scans and orders per day</h3><span class="spacer"></span><span class="pill" style="background:#2f9e6b22;color:#1d6b47">● Scans</span><span class="pill" style="background:#ff7a2f22;color:#b14d0e">● Orders</span></div>
+      <div class="fig" id="anfig" style="position:relative;height:240px;margin-top:10px"><svg style="position:absolute;inset:0;width:100%;height:100%"></svg></div></div>
+    <div class="grid2" style="margin-bottom:16px">
+      <div class="card"><h3 style="margin-bottom:12px">Restaurants by plan</h3>${bars([...S.plans.map((p) => [esc(p.name), subs.filter((x) => x.plan_id === p.id && x.status !== "cancelled").length]), ["No plan", rests.filter((r) => !subs.some((x) => x.restaurant_id === r.id && x.plan_id)).length]])}
+        <h3 style="margin:18px 0 12px">Subscription status</h3>${bars(["active", "pending", "paused", "cancelled"].map((k) => [k, subs.filter((x) => x.status === k).length]))}</div>
+      <div class="card"><h3 style="margin-bottom:12px">Quote requests</h3>${bars([["New", leads.filter((l) => l.status === "new").length], ["Contacted", leads.filter((l) => l.status === "contacted").length], ["Won", won], ["Lost", leads.filter((l) => l.status === "lost").length]])}
+        <h3 style="margin:18px 0 12px">Coupons used</h3>${coupons.length ? bars(coupons.sort((a, b) => b.used_count - a.used_count).slice(0, 6).map((c) => [`<span style="font-family:monospace">${esc(c.code)}</span>`, c.used_count, c.max_uses ? `/ ${c.max_uses}` : ""])) : `<p class="muted">No coupons yet.</p>`}</div>
+    </div>
+    <div class="card scroll" style="margin-bottom:16px"><h3 style="margin-bottom:10px">Restaurants</h3><table><thead><tr><th>Restaurant</th><th>Plan</th><th>Status</th><th class="num">Scans</th><th class="num">Orders</th><th class="num">Ordered</th><th class="num">Monthly</th></tr></thead><tbody>
+      ${per.map(({ r, sub, v, o }) => `<tr><td><a href="#/r/${r.id}"><b>${esc(r.name)}</b></a></td><td>${esc(S.plans.find((p) => p.id === sub?.plan_id)?.name || "—")}</td><td>${sub ? esc(sub.status) : "—"}</td>
+        <td class="num">${v}</td><td class="num">${o.length}</td><td class="num">${esc(money(o.reduce((a, x) => a + +x.total, 0), "MAD"))}</td><td class="num">${sub?.monthly_price ? esc(money(sub.monthly_price, sub.currency)) : "—"}</td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="card"><h3 style="margin-bottom:12px">Most viewed dishes</h3>${items.length ? bars(items.map((i) => [`${esc(t(i.name, "fr"))} <span class="muted" style="font-size:13px">· ${esc(rmap[i.restaurant_id]?.name || "")}</span>`, i.views])) : `<p class="muted">No dishes yet.</p>`}</div>`, "analytics");
+  app.querySelectorAll("[data-days]").forEach((b) => (b.onclick = () => { sessionStorage.setItem("arm-an-days", b.dataset.days); analyticsView(+b.dataset.days); }));
+  const fig = document.getElementById("anfig"), svg = fig.querySelector("svg");
+  const draw = () => {
+    const W = fig.clientWidth, H = fig.clientHeight, pl = 34, pb = 24, pt = 10, iw = W - pl - 8, ih = H - pb - pt;
+    const mx = Math.max(4, ...series.map((x) => Math.max(x.v, x.o))), step = Math.ceil(mx / 4);
+    const X = (i) => pl + (series.length === 1 ? iw / 2 : (i / (series.length - 1)) * iw), Y = (v) => pt + ih - (v / (step * 4)) * ih;
+    const line = (k, c) => `<path d="${series.map((p, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(p[k]).toFixed(1)}`).join("")}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round"/>`;
+    const area = `<path d="M${X(0)},${Y(0)}${series.map((p, i) => `L${X(i).toFixed(1)},${Y(p.v).toFixed(1)}`).join("")}L${X(series.length - 1)},${Y(0)}Z" fill="#2f9e6b1f"/>`;
+    const grid = [0, 1, 2, 3, 4].map((g) => `<line x1="${pl}" x2="${W - 8}" y1="${Y(g * step)}" y2="${Y(g * step)}" stroke="#e6dccf"/><text x="${pl - 6}" y="${Y(g * step) + 4}" text-anchor="end" font-size="11" fill="#6e5e52">${g * step}</text>`).join("");
+    const lab = W < 520 ? [0, series.length - 1] : [0, Math.floor(series.length / 2), series.length - 1];
+    const xl = lab.map((i) => `<text x="${X(i)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === series.length - 1 ? "end" : "middle"}" font-size="11" fill="#6e5e52">${series[i].d.slice(5)}</text>`).join("");
+    svg.innerHTML = grid + area + line("v", "#2f9e6b") + line("o", "#ff7a2f") + xl;
+  };
+  const ro = new ResizeObserver(draw); ro.observe(fig);
 }

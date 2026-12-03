@@ -381,6 +381,7 @@ async function boot(){
   ITEMS=items.map(x=>({id:x.id,cat:x.category_id,price:x.price,size:x.model_size_m?+x.model_size_m:null,scan:x.is_scan&&!!x.model_path,kcal:x.kcal,tags:x.allergens||[],
     url:x.model_path?sb.storage.from("models").getPublicUrl(x.model_path).data.publicUrl:null,
     en:[pick(x.name,"en"),pick(x.description,"en")],fr:[pick(x.name,"fr"),pick(x.description,"fr")],ar:[pick(x.name,"ar"),pick(x.description,"ar")]}));
+  try{if(!sessionStorage.getItem("arm-v-"+SLUG)){sessionStorage.setItem("arm-v-"+SLUG,"1");sb.rpc("log_visit",{p_slug:SLUG,p_table:TABLE||null,p_lang:lang}).then(()=>{},()=>{})}}catch{}
   try{const o=JSON.parse(sessionStorage.getItem("arm-order-"+SLUG)||"null");if(o&&R.ordering_enabled){sentOrder=o;track()}}catch{}
   renderUI();frame();
 }
