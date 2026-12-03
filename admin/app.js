@@ -48,7 +48,8 @@ const isSuper = () => realSuper() && !S.preview;
 if (SUPABASE_URL.startsWith("__")) {
   app.innerHTML = `<div class="auth"><div class="card"><h1>Almost ready</h1><p>The database isn't connected yet. Add the Supabase URL and anon key to <code>config.js</code>.</p></div></div>`;
 } else {
-  sb.auth.onAuthStateChange(async (_e, session) => { S.session = session; await loadMe(); route(); });
+  if (/type=(invite|recovery)/.test(location.hash)) S.needPw = /type=invite/.test(location.hash) ? "invite" : "recovery";
+  sb.auth.onAuthStateChange(async (e, session) => { if (e === "PASSWORD_RECOVERY") S.needPw = "recovery"; S.session = session; await loadMe(); route(); });
   addEventListener("hashchange", route);
 }
 
@@ -64,7 +65,9 @@ async function loadMe() {
 async function route() {
   closeModal();
   if (S.chan) { sb.removeChannel(S.chan); S.chan = null; }
+  if (/access_token=|type=(invite|recovery)/.test(location.hash)) { if (!S.session) return; history.replaceState(null, "", location.pathname + location.search + "#/"); }
   if (!S.session) return authView();
+  if (S.needPw) return setPasswordView();
   if (S.me?.disabled) { app.innerHTML = shell(`<div class="card empty"><h3>Account disabled</h3><p>Contact the platform administrator.</p></div>`); return; }
   const h = location.hash.replace(/^#\/?/, "");
   const [a, b, c] = h.split("/");
@@ -128,6 +131,28 @@ function authView(mode = "login", err = "") {
     if (res.error) return authView(mode, friendly(res.error));
     if (signup && !res.data.session) authView("login", "Check your inbox to confirm your email, then sign in.");
   });
+}
+
+/* ---------- choose a password (invitation / reset link) ---------- */
+function setPasswordView(err = "") {
+  const inv = S.needPw === "invite";
+  app.innerHTML = `<div class="auth"><form class="card" id="spf" novalidate>
+    <h1>${inv ? "Welcome to AR Menu" : "Choose a new password"}</h1>
+    <p>${inv ? `You've been invited as <b>${esc(S.session.user.email)}</b>. Choose a password to open your restaurant dashboard.` : "Type your new password below."}</p>
+    ${err ? `<div class="err">${esc(err)}</div>` : ""}
+    ${inv ? `<label class="field"><span>Your name</span><input type="text" name="name" autocomplete="name" value="${esc(S.me?.full_name || "")}"></label>` : ""}
+    <label class="field"><span>Password</span><input type="password" name="pw" minlength="8" autocomplete="new-password" required></label>
+    <label class="field"><span>Repeat password</span><input type="password" name="pw2" minlength="8" autocomplete="new-password" required></label>
+    <button class="btn primary" style="width:100%">${inv ? "Open my dashboard" : "Save password"}</button></form></div>`;
+  const f = document.getElementById("spf");
+  f.onsubmit = async (e) => { e.preventDefault();
+    if (f.pw.value.length < 8) return setPasswordView("Use at least 8 characters.");
+    if (f.pw.value !== f.pw2.value) return setPasswordView("The two passwords don't match.");
+    f.querySelector("button").disabled = true;
+    const { error } = await sb.auth.updateUser({ password: f.pw.value }); if (error) return setPasswordView(friendly(error));
+    if (inv && f.name.value.trim()) await sb.from("profiles").update({ full_name: f.name.value.trim() }).eq("id", S.session.user.id);
+    S.needPw = null; await loadMe(); toast("Password saved."); location.hash = "#/"; route();
+  };
 }
 
 /* ---------- restaurants list ---------- */
