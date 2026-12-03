@@ -186,14 +186,19 @@ function restaurantForm(r = null) {
     <div class="field"><span>Menu languages</span><div class="row">${Object.entries(LANGS).map(([k, v]) => `<label class="check"><input type="checkbox" name="lang" value="${k}" ${r.languages.includes(k) ? "checked" : ""}>${v}${k === "ar" ? " (right-to-left)" : ""}</label>`).join("")}</div></div>
     <div class="row">
       <label class="field"><span>Brand colour</span><input type="color" name="brand_color" value="${esc(r.brand_color)}"></label>
-      <label class="field" style="flex:1"><span>Logo (optional)</span><input type="file" name="logo" accept="image/png,image/jpeg,image/webp"></label>
+      <label class="field" style="flex:1"><span>Logo (optional, square PNG works best)</span><input type="file" name="logo" accept="image/png,image/jpeg,image/webp"></label>
     </div>
+    <div class="field"><span>Welcome screen (shown when customers scan the QR code)</span><small>Leave empty to use “Welcome to ${esc(r.name || "your restaurant")}” and the standard instructions.</small></div>
+    ${Object.entries(LANGS).map(([k, v]) => `<div class="grid2" data-wl="${k}" ${r.languages.includes(k) ? "" : "hidden"}>
+      <label class="field"><span>Title · ${v}</span><input type="text" name="wt_${k}" dir="${k === "ar" ? "rtl" : "ltr"}" value="${esc((r.welcome_title || {})[k] || "")}" placeholder="${esc({ fr: "Bienvenue chez ", en: "Welcome to ", ar: "مرحبًا بكم في " }[k] + (r.name || "…"))}"></label>
+      <label class="field"><span>Text · ${v}</span><input type="text" name="wx_${k}" dir="${k === "ar" ? "rtl" : "ltr"}" value="${esc((r.welcome_text || {})[k] || "")}" placeholder="${esc({ fr: "Pointez la caméra vers la table…", en: "Point your camera at the table…", ar: "وجّه الكاميرا نحو الطاولة…" }[k])}"></label></div>`).join("")}
     <label class="check"><input type="checkbox" name="active" ${r.active ? "checked" : ""}> Menu is live for customers</label>
     ${isSuper() ? `<label class="field" style="margin-top:12px"><span>Owner's email</span><input type="email" name="owner_email" value="${esc(r.owner?.email || r.owner_email || "")}" placeholder="owner@restaurant.ma"><small>If this person has no account yet, the restaurant is linked to them automatically when they sign up with this email.</small></label>` : ""}
     <div class="foot">${edit ? `<button type="button" class="btn danger" id="delr">Delete</button><span class="spacer"></span>` : ""}<button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">${edit ? "Save" : "Create restaurant"}</button></div>
   </form>`);
   const f = document.getElementById("rf"), err = document.getElementById("rferr");
   let slugTouched = edit;
+  f.addEventListener("change", (e) => { if (e.target.name === "lang") f.querySelectorAll("[data-wl]").forEach((g) => (g.hidden = !f.querySelector(`input[name=lang][value=${g.dataset.wl}]`).checked)); });
   f.slug.addEventListener("input", () => { slugTouched = true; f.slug.value = slugify(f.slug.value) || f.slug.value.toLowerCase(); document.getElementById("slugp").textContent = f.slug.value || "…"; });
   f.name.addEventListener("input", () => { if (!slugTouched) { f.slug.value = slugify(f.name.value); document.getElementById("slugp").textContent = f.slug.value || "…"; } });
   document.getElementById("delr")?.addEventListener("click", () => confirmBox(`Delete “${r.name}”?`, "All its categories, dishes and QR links stop working. This cannot be undone.", "Delete restaurant", async () => {
@@ -205,6 +210,8 @@ function restaurantForm(r = null) {
     const row = {
       name: f.name.value.trim(), slug: slugify(f.slug.value), city: f.city.value.trim() || null, tagline: f.tagline.value.trim() || null,
       currency: f.currency.value, default_lang: langs.includes(f.default_lang.value) ? f.default_lang.value : langs[0], languages: langs,
+      welcome_title: Object.fromEntries(langs.map((l) => [l, f["wt_" + l].value.trim()]).filter(([, v]) => v)),
+      welcome_text: Object.fromEntries(langs.map((l) => [l, f["wx_" + l].value.trim()]).filter(([, v]) => v)),
       brand_color: f.brand_color.value, tables_count: Math.max(1, Math.min(300, +f.tables_count.value || 10)), active: f.active.checked,
     };
     if (!row.name || !row.slug) { err.textContent = "Name and web address are required."; err.hidden = false; return; }

@@ -59,6 +59,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .splash.gone{display:none}
 .splash h2{font-size:clamp(32px,9vw,50px)}.splash p{max-width:32ch;opacity:.85;margin:0}
 .splash svg{width:120px;height:120px}
+.splash #slogo{width:132px;height:132px;object-fit:contain;border-radius:28px;background:#fff;padding:12px;box-shadow:0 18px 40px #0007}
 .cta{height:54px;padding:0 34px;border-radius:16px;background:var(--accent);font-weight:600;font-size:17px}
 .load{font-size:13px;opacity:.7;min-height:1.5em}
 .mode{position:fixed;bottom:4px;left:50%;transform:translateX(-50%);font-size:11px;opacity:.55;white-space:nowrap;pointer-events:none}
@@ -93,7 +94,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 <div class="mode" id="mode"></div>
 
 <div class="splash" id="splash">
-  <svg viewBox="0 0 120 120" aria-hidden="true"><ellipse cx="60" cy="86" rx="48" ry="14" fill="#0006"/><ellipse cx="60" cy="78" rx="46" ry="15" fill="#f6f4f0"/><ellipse cx="60" cy="76" rx="34" ry="10" fill="#e9e3d8"/><path d="M34 74c4-14 16-22 26-22s22 8 26 22" fill="#c4581f"/><path d="M42 70c4-9 11-13 18-13s14 4 18 13" fill="#1c468c" opacity=".9"/><circle cx="60" cy="50" r="5" fill="#b95832"/><path d="M14 30h14M14 30v14M106 30H92M106 30v14" stroke="#2f9e6b" stroke-width="4" stroke-linecap="round" fill="none"/></svg>
+  <img id="slogo" alt="" hidden><svg id="sicon" viewBox="0 0 120 120" aria-hidden="true"><ellipse cx="60" cy="86" rx="48" ry="14" fill="#0006"/><ellipse cx="60" cy="78" rx="46" ry="15" fill="#f6f4f0"/><ellipse cx="60" cy="76" rx="34" ry="10" fill="#e9e3d8"/><path d="M34 74c4-14 16-22 26-22s22 8 26 22" fill="#c4581f"/><path d="M42 70c4-9 11-13 18-13s14 4 18 13" fill="#1c468c" opacity=".9"/><circle cx="60" cy="50" r="5" fill="#b95832"/><path d="M14 30h14M14 30v14M106 30H92M106 30v14" stroke="#2f9e6b" stroke-width="4" stroke-linecap="round" fill="none"/></svg>
   <h2 id="sTitle"></h2><p id="sText"></p>
   <button class="cta" id="start"></button>
   <div class="load" id="load"></div>
@@ -250,7 +251,7 @@ function setMode(){$("#mode").textContent=mode==="xr"?T[lang].m1:mode==="cam"?T[
 function renderUI(){
   const t=T[lang];document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";
   $("#rname").textContent=R?.name||"";$("#sub").textContent=[R?.tagline,TABLE&&({en:"Table ",fr:"Table ",ar:"طاولة "}[lang]+TABLE)].filter(Boolean).join(" · ");
-  $("#langs").innerHTML=(R?.languages||[]).length>1?R.languages.map(l=>`<button data-l="${l}" aria-pressed="${l===lang}">${({en:"EN",fr:"FR",ar:"ع"})[l]}</button>`).join(""):"";$("#sTitle").textContent=t.s1;$("#sText").textContent=t.s2;$("#start").textContent=t.go;$("#order").textContent=t.order;
+  $("#langs").innerHTML=(R?.languages||[]).length>1?R.languages.map(l=>`<button data-l="${l}" aria-pressed="${l===lang}">${({en:"EN",fr:"FR",ar:"ع"})[l]}</button>`).join(""):"";$("#sTitle").textContent=(R?.welcome_title||{})[lang]||(R?{en:"Welcome to ",fr:"Bienvenue chez ",ar:"مرحبًا بكم في "}[lang]+R.name:t.s1);$("#sText").textContent=(R?.welcome_text||{})[lang]||t.s2;$("#start").textContent=t.go;$("#order").textContent=t.order;
     $("#chips").innerHTML=CATS.length>1?[{id:"all",[lang]:t.all},...CATS].map(c=>`<button class="glass" data-c="${c.id}" aria-pressed="${c.id===cat}">${esc(c[lang])}</button>`).join(""):"";
   renderCard();setMode();
 }
@@ -296,6 +297,7 @@ async function boot(){
   const r=await sb.from("restaurants").select("*").eq("slug",SLUG).eq("active",true).maybeSingle();
   if(r.error||!r.data)return fail("This menu is not available.");
   R=r.data;lang=R.languages.includes(R.default_lang)?R.default_lang:R.languages[0];
+  if(R.logo_path){const im=$("#slogo");im.onload=()=>{im.hidden=false;$("#sicon").style.display="none"};im.src=sb.storage.from("models").getPublicUrl(R.logo_path).data.publicUrl;im.alt=R.name}
   document.documentElement.style.setProperty("--accent",R.brand_color||"#2f9e6b");document.title=R.name+" — Menu";
   const [c,i]=await Promise.all([sb.from("categories").select("*").eq("restaurant_id",R.id).order("position"),sb.from("items").select("*").eq("restaurant_id",R.id).eq("available",true).order("position")]);
   const pick=(o,l)=>(o&&(o[l]||o[R.default_lang]||o.fr||o.en||o.ar||Object.values(o)[0]))||"";

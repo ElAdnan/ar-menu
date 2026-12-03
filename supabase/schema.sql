@@ -68,6 +68,9 @@ create table if not exists public.items (
   created_at    timestamptz not null default now()
 );
 
+alter table public.restaurants add column if not exists welcome_title jsonb not null default '{}'::jsonb;
+alter table public.restaurants add column if not exists welcome_text  jsonb not null default '{}'::jsonb;
+
 create index if not exists items_restaurant_idx on public.items(restaurant_id, position);
 create index if not exists categories_restaurant_idx on public.categories(restaurant_id, position);
 create index if not exists restaurants_owner_idx on public.restaurants(owner_id);
