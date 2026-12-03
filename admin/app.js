@@ -53,6 +53,7 @@ async function loadMe() {
 /* ---------- router ---------- */
 async function route() {
   closeModal();
+  if (S.chan) { sb.removeChannel(S.chan); S.chan = null; }
   if (!S.session) return authView();
   if (S.me?.disabled) { app.innerHTML = shell(`<div class="card empty"><h3>Account disabled</h3><p>Contact the platform administrator.</p></div>`); return; }
   const h = location.hash.replace(/^#\/?/, "");
@@ -128,7 +129,8 @@ async function restaurantsView() {
         <div class="top"><div class="swatch" style="background-color:${esc(r.brand_color)};${r.logo_path ? `background-image:url('${esc(modelUrl(r.logo_path))}')` : ""}">${r.logo_path ? "" : esc(r.name[0] || "?")}</div>
           <div><h3>${esc(r.name)}</h3><div class="muted" style="font-size:13px">${esc(r.city || "")} ${r.city ? "·" : ""} /${esc(r.slug)}</div></div></div>
         <div class="stat"><span>${r.items?.[0]?.count ?? 0} dishes</span><span>${r.languages.map((l) => l.toUpperCase()).join(" · ")}</span>
-          ${r.active ? `<span class="pill green">Live</span>` : `<span class="pill">Hidden</span>`}</div>
+          ${r.active ? `<span class="pill green">Live</span>` : `<span class="pill">Hidden</span>`}${r.ordering_enabled ? `<span class="pill gold">Orders on</span>` : ""}</div>
+        ${isSuper() && r.order_mode === "pos" && r.pos_provider ? `<div style="font-size:13px"><span class="pill red">POS request: ${esc(r.pos_provider)}</span></div>` : ""}
         ${isSuper() ? `<div class="muted" style="font-size:13px">Owner: ${esc(r.owner?.email || (r.owner_email ? r.owner_email + " (invited)" : "none"))}</div>` : ""}
       </a>`).join("")}</div>`
     : `<div class="card empty"><h3>No restaurant yet</h3><p>Create your first restaurant to start adding dishes.</p><button class="btn primary" id="newr2">+ New restaurant</button></div>`}
@@ -193,6 +195,7 @@ function restaurantForm(r = null) {
       <label class="field"><span>Title · ${v}</span><input type="text" name="wt_${k}" dir="${k === "ar" ? "rtl" : "ltr"}" value="${esc((r.welcome_title || {})[k] || "")}" placeholder="${esc({ fr: "Bienvenue chez ", en: "Welcome to ", ar: "مرحبًا بكم في " }[k] + (r.name || "…"))}"></label>
       <label class="field"><span>Text · ${v}</span><input type="text" name="wx_${k}" dir="${k === "ar" ? "rtl" : "ltr"}" value="${esc((r.welcome_text || {})[k] || "")}" placeholder="${esc({ fr: "Pointez la caméra vers la table…", en: "Point your camera at the table…", ar: "وجّه الكاميرا نحو الطاولة…" }[k])}"></label></div>`).join("")}
     <label class="check"><input type="checkbox" name="active" ${r.active ? "checked" : ""}> Menu is live for customers</label>
+    ${isSuper() ? `<div class="card" style="margin-top:14px;background:#fff8ef"><label class="check"><input type="checkbox" name="ordering_enabled" ${r.ordering_enabled ? "checked" : ""}> <b>Ordering enabled</b> (super admin only)</label><small class="muted">Guests can send orders from the AR menu, and the restaurant gets an Orders tab with live notifications.</small></div>` : ""}
     ${isSuper() ? `<label class="field" style="margin-top:12px"><span>Owner's email</span><input type="email" name="owner_email" value="${esc(r.owner?.email || r.owner_email || "")}" placeholder="owner@restaurant.ma"><small>If this person has no account yet, the restaurant is linked to them automatically when they sign up with this email.</small></label>` : ""}
     <div class="foot">${edit ? `<button type="button" class="btn danger" id="delr">Delete</button><span class="spacer"></span>` : ""}<button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">${edit ? "Save" : "Create restaurant"}</button></div>
   </form>`);
@@ -219,6 +222,7 @@ function restaurantForm(r = null) {
     const btn = f.querySelector("button[type=submit]"); btn.disabled = true;
     try {
       if (isSuper()) {
+        row.ordering_enabled = f.ordering_enabled.checked;
         const email = f.owner_email.value.trim().toLowerCase();
         row.owner_email = email || null;
         if (email) { const p = (await sb.from("profiles").select("id").ilike("email", email).maybeSingle()).data; row.owner_id = p?.id || null; }
@@ -249,11 +253,12 @@ async function restaurantView(id, tab) {
   const items = check(await sb.from("items").select("*").eq("restaurant_id", id).order("position"));
   const L = r.default_lang;
   const link = `${MENU_BASE}?r=${encodeURIComponent(r.slug)}`;
-  const tabs = [["items", `Dishes (${items.length})`], ["categories", `Categories (${cats.length})`], ["qr", "QR codes"], ["stats", "Views"]];
+  const tabs = [...(r.ordering_enabled ? [["orders", "Orders"]] : []), ["items", `Dishes (${items.length})`], ["categories", `Categories (${cats.length})`], ["qr", "QR codes"], ["stats", "Views"]];
   let body = "";
   if (tab === "items") body = itemsTab(r, cats, items, L);
   else if (tab === "categories") body = catsTab(r, cats, items, L);
   else if (tab === "qr") body = `<div class="row noprint" style="margin-bottom:14px"><p class="muted" style="margin:0">One QR code per table. Print this page, or tap a code to download it.</p><span class="spacer"></span><button class="btn dark" onclick="print()">Print all</button></div><div class="qrs" id="qrs"></div>`;
+  else if (tab === "orders" && r.ordering_enabled) body = `<div id="ordersBox"><p class="muted">Loading orders…</p></div>`;
   else body = statsTab(r, items, L);
   app.innerHTML = shell(`
     <div class="crumb"><a href="#/">Restaurants</a> /</div>
@@ -265,6 +270,7 @@ async function restaurantView(id, tab) {
   if (tab === "items") bindItems(r, cats, items);
   if (tab === "categories") bindCats(r, cats);
   if (tab === "qr") renderQRs(r);
+  if (tab === "orders" && r.ordering_enabled) ordersView(r);
 }
 
 /* ---------- dishes ---------- */
@@ -525,4 +531,85 @@ function confirmBox(title, text, label, onYes) {
   openModal(`<div class="bar"><h2>${esc(title)}</h2></div><p class="muted">${esc(text)}</p>
     <div class="foot"><button class="btn" data-close>Cancel</button><button class="btn primary" style="background:var(--danger);border-color:var(--danger)" id="yes">${esc(label)}</button></div>`);
   document.getElementById("yes").onclick = async () => { closeModal(); await onYes(); };
+}
+
+
+/* ---------- orders ---------- */
+const OST = { new: ["New", "red"], preparing: ["Preparing", "gold"], ready: ["Ready", "green"], served: ["Served", ""], cancelled: ["Cancelled", ""] };
+const NEXT = { new: ["preparing", "Start preparing"], preparing: ["ready", "Mark ready"], ready: ["served", "Mark served"] };
+const POS = [["clover", "Clover"], ["square", "Square"], ["lightspeed", "Lightspeed"], ["sumup", "SumUp"], ["toast", "Toast"], ["other", "Other"]];
+function ago(d) { const s = Math.max(0, (Date.now() - new Date(d)) / 1000); return s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : new Date(d).toLocaleString(); }
+let audioCtx;
+function ding() {
+  try { audioCtx = audioCtx || new AudioContext(); const t = audioCtx.currentTime;
+    [880, 1320].forEach((f, i) => { const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.frequency.value = f; o.connect(g); g.connect(audioCtx.destination);
+      g.gain.setValueAtTime(0.0001, t + i * 0.18); g.gain.exponentialRampToValueAtTime(0.3, t + i * 0.18 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.18 + 0.35); o.start(t + i * 0.18); o.stop(t + i * 0.18 + 0.4); });
+  } catch {}
+}
+async function ordersView(r) {
+  const box = document.getElementById("ordersBox");
+  let filter = "active", orders = check(await sb.from("orders").select("*").eq("restaurant_id", r.id).order("created_at", { ascending: false }).limit(200));
+  const render = () => {
+    const list = orders.filter((o) => (filter === "active" ? ["new", "preparing", "ready"].includes(o.status) : true));
+    const today = orders.filter((o) => new Date(o.created_at).toDateString() === new Date().toDateString() && o.status !== "cancelled");
+    box.innerHTML = `
+      <div class="grid2" style="margin-bottom:16px">
+        <div class="card"><div class="row"><h3>How orders reach you</h3></div>
+          <label class="check"><input type="radio" name="mode" value="dashboard" ${r.order_mode !== "pos" ? "checked" : ""}> Notifications in this dashboard</label>
+          <label class="check"><input type="radio" name="mode" value="pos" ${r.order_mode === "pos" ? "checked" : ""}> Send orders to my POS (cash register)</label>
+          <div id="posbox" ${r.order_mode === "pos" ? "" : "hidden"} style="margin-top:10px">
+            <div class="grid2"><label class="field"><span>My POS</span><select name="pos">${POS.map(([k, v]) => `<option value="${k}" ${r.pos_provider === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+            <label class="field"><span>Details (model, contact…)</span><input type="text" name="posnote" value="${esc(r.pos_note || "")}"></label></div>
+            <p class="muted" style="font-size:13px;margin:0 0 10px">${r.pos_requested_at ? `Request sent ${esc(ago(r.pos_requested_at))}. We'll contact you to connect it. Until then, orders keep arriving here.` : "We check whether your POS can be connected and get back to you. Until then, orders keep arriving here."}</p>
+            <button class="btn small" id="posreq">${r.pos_requested_at ? "Update request" : "Request POS connection"}</button>
+          </div>
+          <div class="row" style="margin-top:12px"><button class="btn small" id="notif">${"Notification" in window && Notification.permission === "granted" ? "Alerts on ✓" : "Turn on alerts"}</button><button class="btn small" id="testding">Test sound</button></div>
+          <small class="muted">Keep this page open on a tablet or the counter computer: new orders ring and pop up.</small>
+        </div>
+        <div class="card"><h3 style="margin-bottom:8px">Today</h3>
+          <div style="font:700 34px Fraunces,serif">${today.length} order${today.length === 1 ? "" : "s"}</div>
+          <p class="muted">${esc(money(today.reduce((a, o) => a + +o.total, 0), r.currency))} · ${orders.filter((o) => o.status === "new").length} waiting</p></div>
+      </div>
+      <div class="row" style="margin-bottom:12px"><div class="ltabs" style="margin:0"><button data-f="active" class="${filter === "active" ? "on" : ""}">Active</button><button data-f="all" class="${filter === "all" ? "on" : ""}">All</button></div><span class="spacer"></span><span class="muted" style="font-size:13px" id="live">● live</span></div>
+      ${list.length ? `<div class="cards">${list.map((o) => `
+        <div class="card" style="display:grid;gap:10px;${o.status === "new" ? "border-color:#e9a0a0;box-shadow:0 0 0 3px #f8e1de" : ""}">
+          <div class="row"><h3>#${o.number}</h3>${o.table_label ? `<span class="pill">Table ${esc(o.table_label)}</span>` : ""}<span class="spacer"></span><span class="pill ${OST[o.status][1]}">${OST[o.status][0]}</span></div>
+          <div class="muted" style="font-size:13px">${esc(ago(o.created_at))}</div>
+          <div>${(o.items || []).map((l) => `<div class="row" style="gap:8px"><b>${l.qty}×</b><span style="flex:1">${esc(l.name)}${l.note ? `<br><small class="muted">${esc(l.note)}</small>` : ""}</span><span class="muted">${esc(money(l.price * l.qty, o.currency))}</span></div>`).join("")}</div>
+          ${o.note ? `<div style="background:#fff8ef;padding:8px 10px;border-radius:10px;font-size:14px">“${esc(o.note)}”</div>` : ""}
+          <div class="row"><b>${esc(money(o.total, o.currency))}</b><span class="spacer"></span>
+            ${NEXT[o.status] ? `<button class="btn small primary" data-st="${o.id}" data-to="${NEXT[o.status][0]}">${NEXT[o.status][1]}</button>` : ""}
+            ${["new", "preparing"].includes(o.status) ? `<button class="btn small danger" data-st="${o.id}" data-to="cancelled">Cancel</button>` : ""}</div>
+        </div>`).join("")}</div>`
+      : `<div class="card empty"><h3>${filter === "active" ? "No open orders" : "No orders yet"}</h3><p>New orders from the AR menu appear here instantly.</p></div>`}`;
+    box.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { filter = b.dataset.f; render(); }));
+    box.querySelectorAll("[data-st]").forEach((b) => (b.onclick = () => guard(async () => {
+      if (b.dataset.to === "cancelled" && !confirm("Cancel this order?")) return;
+      const row = check(await sb.from("orders").update({ status: b.dataset.to }).eq("id", b.dataset.st).select().single());
+      orders = orders.map((o) => (o.id === row.id ? row : o)); render();
+    })));
+    box.querySelectorAll("input[name=mode]").forEach((i) => (i.onchange = () => guard(async () => {
+      r.order_mode = i.value; check(await sb.from("restaurants").update({ order_mode: i.value }).eq("id", r.id));
+      box.querySelector("#posbox").hidden = i.value !== "pos"; toast(i.value === "pos" ? "Choose your POS and send the request." : "Orders arrive in this dashboard.");
+    })));
+    box.querySelector("#posreq").onclick = () => guard(async () => {
+      const patch = { order_mode: "pos", pos_provider: box.querySelector("select[name=pos]").value, pos_note: box.querySelector("input[name=posnote]").value.trim() || null, pos_requested_at: new Date().toISOString() };
+      check(await sb.from("restaurants").update(patch).eq("id", r.id)); Object.assign(r, patch); toast("Request sent. We'll get back to you."); render();
+    });
+    box.querySelector("#notif").onclick = async () => { ding(); if ("Notification" in window) { await Notification.requestPermission(); render(); } };
+    box.querySelector("#testding").onclick = ding;
+  };
+  render();
+  const tick = setInterval(() => { if (!document.body.contains(box)) clearInterval(tick); else if (!box.querySelector("select:focus,input:focus")) render(); }, 60000);
+  S.chan = sb.channel("orders-" + r.id)
+    .on("postgres_changes", { event: "*", schema: "public", table: "orders", filter: `restaurant_id=eq.${r.id}` }, (p) => {
+      if (p.eventType === "INSERT") {
+        orders = [p.new, ...orders]; ding();
+        toast(`New order #${p.new.number}${p.new.table_label ? " · table " + p.new.table_label : ""}`);
+        if ("Notification" in window && Notification.permission === "granted" && document.hidden) new Notification(`New order #${p.new.number}`, { body: `${p.new.table_label ? "Table " + p.new.table_label + " · " : ""}${money(p.new.total, p.new.currency)}` });
+      } else if (p.eventType === "UPDATE") orders = orders.map((o) => (o.id === p.new.id ? p.new : o));
+      else if (p.eventType === "DELETE") orders = orders.filter((o) => o.id !== p.old.id);
+      if (!box.querySelector("select:focus,input:focus")) render();
+    })
+    .subscribe((st) => { const el = document.getElementById("live"); if (el) { el.textContent = st === "SUBSCRIBED" ? "● live" : "○ reconnecting…"; el.style.color = st === "SUBSCRIBED" ? "#1d6b47" : ""; } });
 }

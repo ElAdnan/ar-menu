@@ -19,3 +19,10 @@ Current menu: two real photogrammetry scans, `models/pizza.glb` and `models/sush
 - Customer menu for any restaurant: https://eladnan.github.io/ar-menu/m/?r=<slug>&t=<table>
 - Backend: Supabase project `ar-menu` (Auth + Postgres + Storage bucket `models`). Schema and security rules: `supabase/schema.sql`.
 - Make someone super admin (SQL editor): `update profiles set role = 'super_admin' where email = 'you@example.com';`
+
+## Table ordering (per restaurant)
+- Super admin switches **Ordering enabled** in a restaurant's settings.
+- Guests get an "Add to order" button and a cart in the AR menu; orders go through `place_order()` (prices are read from the database).
+- Owners get an **Orders** tab with live updates, sound and browser notifications, and statuses New → Preparing → Ready → Served / Cancelled.
+- POS: owners can request a POS connection (Clover, Square, Lightspeed, SumUp, Toast, other). It's shown to the super admin as "POS request" on the restaurant card; the integration itself is not built yet.
+- SQL: `supabase/ordering.sql`
