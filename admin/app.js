@@ -48,6 +48,7 @@ async function loadMe() {
   const { data } = await sb.from("profiles").select("*").eq("id", S.session.user.id).maybeSingle();
   S.me = data || { id: S.session.user.id, email: S.session.user.email, role: "owner" };
   S.plans = (await sb.from("plans").select("*").order("price_month")).data || [];
+  if (S.me.role === "super_admin") S.newLeads = (await sb.from("leads").select("id", { count: "exact", head: true }).eq("status", "new")).count || 0;
 }
 
 /* ---------- router ---------- */
@@ -61,6 +62,7 @@ async function route() {
   try {
     if (!a) return await restaurantsView();
     if (a === "r" && b) return await restaurantView(b, c || "items");
+    if (a === "leads" && isSuper()) return await leadsView();
     if (a === "users" && isSuper()) return await usersView();
     if (a === "plans" && isSuper()) return await plansView();
     if (a === "account") return accountView();
@@ -69,7 +71,7 @@ async function route() {
 }
 
 function shell(content, active = "") {
-  const nav = [["#/", "Restaurants", "rest"], ...(isSuper() ? [["#/users", "Users", "users"], ["#/plans", "Plans & pricing", "plans"]] : []), ["#/account", "Account", "account"]];
+  const nav = [["#/", "Restaurants", "rest"], ...(isSuper() ? [["#/leads", `Quote requests${S.newLeads ? ` <span class="pill red">${S.newLeads}</span>` : ""}`, "leads"], ["#/users", "Users", "users"], ["#/plans", "Plans & pricing", "plans"]] : []), ["#/account", "Account", "account"]];
   return `<div class="shell"><nav class="side" aria-label="Main">
     <div class="logo">AR Menu</div>
     ${nav.map(([href, label, k]) => `<a href="${href}" class="${active === k ? "on" : ""}">${label}</a>`).join("")}
@@ -83,15 +85,16 @@ app.addEventListener("click", (e) => { if (e.target.closest("[data-act=logout]")
 function authView(mode = "login", err = "") {
   const signup = mode === "signup";
   app.innerHTML = `<div class="auth"><form class="card" id="authf" novalidate>
-    <h1>${signup ? "Create your restaurant account" : "Welcome back"}</h1>
-    <p>${signup ? "Put your menu on your customers' tables in 3D." : "Sign in to manage your menus."}</p>
+    <h1>${signup ? "Create your account" : "Welcome back"}</h1>
+    <p>${signup ? "Use the email address your invitation was sent to." : "Sign in to manage your menus."}</p>
     ${err ? `<div class="err">${esc(err)}</div>` : ""}
     ${signup ? `<label class="field"><span>Your name</span><input type="text" name="name" required autocomplete="name"></label>` : ""}
     <label class="field"><span>Email</span><input type="email" name="email" required autocomplete="email"></label>
     <label class="field"><span>Password</span><input type="password" name="password" required minlength="8" autocomplete="${signup ? "new-password" : "current-password"}"></label>
     <button class="btn primary" style="width:100%" type="submit">${signup ? "Create account" : "Sign in"}</button>
     ${!signup ? `<div class="switch"><button type="button" data-mode="reset">Forgot password?</button></div>` : ""}
-    <div class="switch">${signup ? "Already have an account?" : "New restaurant?"} <button type="button" data-mode="${signup ? "login" : "signup"}">${signup ? "Sign in" : "Create an account"}</button></div>
+    ${signup ? `<div class="switch">Already have an account? <button type="button" data-mode="login">Sign in</button></div>`
+      : `<div class="switch">New restaurant? <a href="../#quote" style="color:var(--accent);font-weight:600">Request a quote</a></div><div class="switch">Invited by AR Menu? <button type="button" data-mode="signup">Create your account</button></div>`}
   </form></div>`;
   const f = document.getElementById("authf");
   f.addEventListener("click", async (e) => {
@@ -168,9 +171,9 @@ async function importDemo(btn) {
 }
 
 /* ---------- restaurant form (create / edit) ---------- */
-function restaurantForm(r = null) {
+function restaurantForm(r = null, preset = {}) {
   const edit = !!r;
-  r = r || { name: "", slug: "", city: "", tagline: "", currency: "MAD", languages: ["fr", "en", "ar"], default_lang: "fr", brand_color: "#2f9e6b", tables_count: 10, active: true };
+  r = r || { ...preset, ...{ name: "", slug: "", city: "", tagline: "", currency: "MAD", languages: ["fr", "en", "ar"], default_lang: "fr", brand_color: "#2f9e6b", tables_count: 10, active: true }, ...preset };
   openModal(`<form id="rf" novalidate>
     <div class="bar"><h2>${edit ? "Restaurant details" : "New restaurant"}</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
     <div class="err" id="rferr" hidden></div>
@@ -622,4 +625,32 @@ async function ordersView(r) {
       if (!box.querySelector("select:focus,input:focus")) render();
     })
     .subscribe((st) => { const el = document.getElementById("live"); if (el) { el.textContent = st === "SUBSCRIBED" ? "● live" : "○ reconnecting…"; el.style.color = st === "SUBSCRIBED" ? "#1d6b47" : ""; } });
+}
+
+
+/* ---------- quote requests (super admin) ---------- */
+const LST = { new: ["New", "red"], contacted: ["Contacted", "gold"], won: ["Won", "green"], lost: ["Lost", ""] };
+const WANTS = { ar_menu: "AR menu", scan: "3D scanning", ordering: "Table ordering", pos: "POS connection" };
+async function leadsView() {
+  const leads = check(await sb.from("leads").select("*").order("created_at", { ascending: false }).limit(300));
+  S.newLeads = leads.filter((l) => l.status === "new").length;
+  app.innerHTML = shell(`<div class="head"><div><h1>Quote requests</h1><p>${leads.length} request${leads.length === 1 ? "" : "s"} from the homepage form · ${S.newLeads} new</p></div><a class="btn" href="../#quote" target="_blank" rel="noopener">Open the form</a></div>
+    ${leads.length ? `<div class="cards">${leads.map((l) => { const wa = (l.phone || "").replace(/[^\d+]/g, "").replace(/^0/, "212").replace(/^\+/, "");
+      return `<div class="card" style="display:grid;gap:8px;${l.status === "new" ? "border-color:#e9a0a0" : ""}">
+        <div class="row"><h3>${esc(l.business)}</h3><span class="spacer"></span><span class="pill ${LST[l.status][1]}">${LST[l.status][0]}</span></div>
+        <div class="muted" style="font-size:14px">${esc(l.name)} · ${esc(l.kind || "")}${l.city ? " · " + esc(l.city) : ""} · ${esc(l.dishes || "?")} dishes</div>
+        <div class="muted" style="font-size:13px">${new Date(l.created_at).toLocaleString()} · ${esc((l.lang || "").toUpperCase())}</div>
+        ${l.wants?.length ? `<div class="row" style="gap:6px">${l.wants.map((w) => `<span class="pill">${esc(WANTS[w] || w)}</span>`).join("")}</div>` : ""}
+        ${l.message ? `<div style="background:#fff8ef;padding:8px 10px;border-radius:10px;font-size:14px;white-space:pre-wrap">${esc(l.message)}</div>` : ""}
+        <div class="row" style="gap:6px">
+          ${l.phone ? `<a class="btn small" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a><a class="btn small" href="tel:${esc(l.phone)}">${esc(l.phone)}</a>` : ""}
+          ${l.email ? `<a class="btn small" href="mailto:${esc(l.email)}">${esc(l.email)}</a>` : ""}</div>
+        <div class="row" style="gap:6px"><select data-ls="${l.id}" style="width:auto;min-height:36px">${Object.entries(LST).map(([k, v]) => `<option value="${k}" ${k === l.status ? "selected" : ""}>${v[0]}</option>`).join("")}</select>
+          <button class="btn small primary" data-lr="${l.id}">Create restaurant</button><span class="spacer"></span><button class="btn small danger" data-ld="${l.id}">Delete</button></div>
+      </div>`; }).join("")}</div>`
+    : `<div class="card empty"><h3>No quote requests yet</h3><p>Requests sent from the “Demander un devis” form on the homepage appear here.</p></div>`}`, "leads");
+  app.querySelectorAll("[data-ls]").forEach((sel) => (sel.onchange = () => guard(async () => { check(await sb.from("leads").update({ status: sel.value }).eq("id", sel.dataset.ls)); toast("Status updated."); route(); })));
+  app.querySelectorAll("[data-ld]").forEach((b) => (b.onclick = () => confirmBox("Delete this request?", "It's removed from the list for good.", "Delete", () => guard(async () => { check(await sb.from("leads").delete().eq("id", b.dataset.ld)); toast("Deleted."); route(); }))));
+  app.querySelectorAll("[data-lr]").forEach((b) => (b.onclick = () => { const l = leads.find((x) => x.id === b.dataset.lr);
+    restaurantForm(null, { name: l.business, slug: slugify(l.business), city: l.city || "", owner_email: l.email || "" }); }));
 }

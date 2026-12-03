@@ -45,7 +45,9 @@ img{max-width:100%}
 .lang button{border:0;background:none;color:var(--crema);font:600 13px Outfit;padding:6px 10px;border-radius:999px;cursor:pointer}
 .lang button[aria-pressed=true]{background:var(--crema);color:var(--esp)}
 .nav .login{font-size:15px;text-decoration:none;opacity:.85}
+.navcta{min-height:40px;padding:0 16px;font-size:14px}
 @media(max-width:900px){.nav .links{display:none}.nav .login{margin-left:auto}}
+@media(max-width:600px){.navcta{display:none}}
 @media(max-width:480px){.nav .login{display:none}.lang{margin-left:auto}}
 
 /* hero */
@@ -162,6 +164,27 @@ section{padding:clamp(70px,9vw,120px) 0}
 .plan.best .tagb{align-self:flex-start;background:var(--saff);color:#1c0d03;font-size:12px;font-weight:700;padding:4px 12px;border-radius:999px}
 .note{margin-top:18px;font-size:14px;color:var(--soft)}
 
+.quote{background:var(--esp);color:var(--crema)}
+.quote .wrap{display:grid;grid-template-columns:.85fr 1.15fr;gap:56px;align-items:start}
+.quote .sub{color:#e9d9c4b3}
+.qlist{list-style:none;padding:0;margin:28px 0 0;display:grid;gap:12px;font-size:16px}
+.qlist li::before{content:"✓";color:var(--mint);font-weight:700;margin-right:10px}
+.qform{background:var(--paper);color:var(--ink);border-radius:28px;padding:clamp(20px,3vw,34px);display:grid;gap:14px;box-shadow:0 40px 80px #0008}
+.qrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.qform label{display:grid;gap:6px;font-size:14px;font-weight:600;color:var(--soft)}
+.qform input,.qform select,.qform textarea{width:100%;min-height:48px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;font:16px Outfit,sans-serif;color:var(--ink)}
+.qform textarea{min-height:96px;resize:vertical}
+.qform fieldset{border:0;padding:0;margin:0;display:grid;gap:8px}
+.qform legend{font-size:14px;font-weight:600;color:var(--soft);margin-bottom:6px}
+.chipsel{display:flex;flex-wrap:wrap;gap:8px}
+.chipsel label{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;color:var(--ink);font-weight:500;cursor:pointer;min-height:40px}
+.chipsel input{width:18px;height:18px;min-height:0;accent-color:var(--saff)}
+.qform .btn{width:100%}
+.qmsg{border-radius:12px;padding:12px 14px;font-size:15px}
+.qmsg.ok{background:#dff3e9;color:#1d6b47}.qmsg.bad{background:#f8e1de;color:#a5281b}
+.hp{position:absolute;left:-9999px}
+@media(max-width:900px){.quote .wrap{grid-template-columns:1fr}}
+@media(max-width:520px){.qrow{grid-template-columns:1fr}}
 .faq .wrap{display:grid;grid-template-columns:.8fr 1.2fr;gap:50px}
 details{border-bottom:1px solid var(--line);padding:20px 0}
 summary{cursor:pointer;font:600 19px Outfit;list-style:none;display:flex;justify-content:space-between;gap:16px}
@@ -190,6 +213,7 @@ footer a{text-decoration:none}footer .sp{flex:1}
   <a class="logo" href="#top" aria-label="AR Menu"><i>◆</i>AR Menu</a>
   <nav class="links" aria-label="Sections"><a href="#how" data-i="n1">Comment ça marche</a><a href="#try" data-i="n2">Essayer</a><a href="#features" data-i="n3">Fonctionnalités</a><a href="#pricing" data-i="n4">Tarifs</a><a href="#faq">FAQ</a></nav>
   <a class="login" href="admin/" data-i="n5">Espace restaurant</a>
+  <a class="btn hot navcta" href="#quote" data-i="c2">Demander un devis</a>
   <div class="lang" role="group" aria-label="Langue"><button data-l="fr" aria-pressed="true">FR</button><button data-l="en" aria-pressed="false">EN</button></div>
 </div></header>
 
@@ -199,7 +223,7 @@ footer a{text-decoration:none}footer .sp{flex:1}
     <span class="eyebrow"><b></b><span data-i="h0">Menus en réalité augmentée · sans application</span></span>
     <h1 data-i="h1" data-html>Le plat arrive sur la table <em>avant la commande.</em></h1>
     <p class="lead" data-i="h2">Vos clients scannent le QR code de leur table : la caméra s'ouvre et chaque plat apparaît en 3D, en taille réelle, devant eux. Ils glissent pour voir le suivant. Ils commandent avec les yeux.</p>
-    <div class="ctas"><a class="btn hot" href="demo/" data-i="c1">Voir la démo en direct →</a><a class="btn ghost" href="admin/" data-i="c2">Créer mon menu gratuitement</a></div>
+    <div class="ctas"><a class="btn hot" href="demo/" data-i="c1">Voir la démo en direct →</a><a class="btn ghost" href="#quote" data-i="c2">Demander un devis</a></div>
     <div class="ticks"><span data-i="t1">iPhone & Android</span><span data-i="t2">Aucune appli à installer</span><span data-i="t3">Français · English · العربية</span></div>
   </div>
   <div class="stage" aria-label="Aperçu d'un menu en réalité augmentée">
@@ -304,9 +328,36 @@ footer a{text-decoration:none}footer .sp{flex:1}
 
 <section class="pricing" id="pricing"><div class="wrap">
   <div class="kicker reveal" data-i="pr0">Tarifs</div>
-  <h2 class="h2 reveal" data-i="pr1">Commencez gratuitement. Grandissez à votre rythme.</h2>
+  <h2 class="h2 reveal" data-i="pr1">Une offre adaptée à votre établissement.</h2>
   <div class="plans" id="plans"></div>
-  <p class="note" data-i="pr2">Prix mensuels hors service de numérisation 3D. Sans engagement.</p>
+  <p class="note" data-i="pr2">Prix indicatifs par mois. Le devis final dépend du nombre de plats et du service de numérisation 3D.</p>
+</div></section>
+
+<section class="quote" id="quote"><div class="wrap">
+  <div>
+    <div class="kicker" data-i="qq0">Demander un devis</div>
+    <h2 class="h2" data-i="qq1">Votre menu en 3D, sur mesure.</h2>
+    <p class="sub" data-i="qq2">Dites-nous en un peu plus sur votre établissement. Nous revenons vers vous avec une offre adaptée et une démo avec vos propres plats.</p>
+    <ul class="qlist"><li data-i="qq3">Démo personnalisée avec un de vos plats</li><li data-i="qq4">Scan 3D sur place si vous le souhaitez</li><li data-i="qq5">Mise en ligne et QR codes prêts à imprimer</li></ul>
+  </div>
+  <form class="qform" id="qform" novalidate>
+    <div class="qrow"><label><span data-i="qf1">Votre nom</span><input name="name" required maxlength="80" autocomplete="name"></label>
+      <label><span data-i="qf2">Établissement</span><input name="business" required maxlength="120" autocomplete="organization"></label></div>
+    <div class="qrow"><label><span data-i="qf3">Ville</span><input name="city" maxlength="60" autocomplete="address-level2"></label>
+      <label><span data-i="qf4">Type</span><select name="kind"><option value="restaurant" data-i="qk1">Restaurant</option><option value="cafe" data-i="qk2">Café / coffee shop</option><option value="hotel" data-i="qk3">Hôtel</option><option value="other" data-i="qk4">Autre</option></select></label></div>
+    <div class="qrow"><label><span data-i="qf5">Téléphone / WhatsApp</span><input name="phone" type="tel" maxlength="30" autocomplete="tel" inputmode="tel"></label>
+      <label><span data-i="qf6">Email</span><input name="email" type="email" maxlength="120" autocomplete="email"></label></div>
+    <label><span data-i="qf7">Nombre de plats environ</span><select name="dishes"><option value="1-10">1 – 10</option><option value="10-30" selected>10 – 30</option><option value="30-60">30 – 60</option><option value="60+">60 +</option></select></label>
+    <fieldset><legend data-i="qf8">Ce qui vous intéresse</legend><div class="chipsel">
+      <label><input type="checkbox" name="wants" value="ar_menu" checked><span data-i="qw1">Menu en réalité augmentée</span></label>
+      <label><input type="checkbox" name="wants" value="scan"><span data-i="qw2">Scan 3D de mes plats</span></label>
+      <label><input type="checkbox" name="wants" value="ordering"><span data-i="qw3">Commande à table</span></label>
+      <label><input type="checkbox" name="wants" value="pos"><span data-i="qw4">Connexion à ma caisse</span></label></div></fieldset>
+    <label><span data-i="qf9">Message (facultatif)</span><textarea name="message" maxlength="1000"></textarea></label>
+    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <div id="qmsg" role="status" aria-live="polite"></div>
+    <button class="btn hot" type="submit" data-i="qf10">Envoyer ma demande</button>
+  </form>
 </div></section>
 
 <section class="faq" id="faq"><div class="wrap">
@@ -316,8 +367,8 @@ footer a{text-decoration:none}footer .sp{flex:1}
 
 <section class="close"><div class="wrap">
   <h2 class="h2" data-i="cl1">Donnez faim à vos clients avant même qu'ils commandent.</h2>
-  <p class="sub" data-i="cl2">Créez votre menu en réalité augmentée aujourd'hui. Les 5 premiers plats sont gratuits.</p>
-  <div class="ctas"><a class="btn hot" href="admin/" data-i="c2">Créer mon menu gratuitement</a><a class="btn ghost" href="demo/" data-i="c1">Voir la démo en direct →</a></div>
+  <p class="sub" data-i="cl2">Parlez-nous de votre établissement : nous revenons vers vous avec une offre adaptée, scan 3D de vos plats compris si besoin.</p>
+  <div class="ctas"><a class="btn hot" href="#quote" data-i="c2">Demander un devis</a><a class="btn ghost" href="demo/" data-i="c1">Voir la démo en direct →</a></div>
 </div></section>
 </main>
 
@@ -332,7 +383,7 @@ const EN = {
   n1:"How it works",n2:"Try it",n3:"Features",n4:"Pricing",n5:"Restaurant login",
   h0:"Augmented reality menus · no app",h1:"The dish lands on the table <em>before the order.</em>",
   h2:"Guests scan the QR code on their table: the camera opens and every dish appears in 3D, life-size, right in front of them. They swipe to see the next one. They order with their eyes.",
-  c1:"See the live demo →",c2:"Create my menu for free",t1:"iPhone & Android",t2:"No app to install",t3:"Français · English · العربية",
+  c1:"See the live demo →",c2:"Get a quote",t1:"iPhone & Android",t2:"No app to install",t3:"Français · English · العربية",
   sc0:"Real 3D scan",fl1:"Real size",fl2:"Allergens",fl3:"Swipe",fl3b:"Next dish →",qr:"Scan with your phone to try it on your table.",
   s1:"apps to download",s2:"from QR code to dish on the table",s3:"real size, no surprises",s4:"languages, right-to-left Arabic included",
   w0:"Why augmented reality",w1:"A photo makes people curious. A dish in front of them makes them order.",
@@ -355,19 +406,25 @@ const EN = {
   fg1:"Analytics",fg2:"See which dishes your guests look at the most.",fh1:"Order from the table",soon:"Soon",fh2:"Guests will order straight from the 3D menu.",
   sx0:"3D scanning service",sx1:"No 3D models? We take care of everything.",sx2:"Our audiovisual team photographs every dish from every angle, then turns it into a light, faithful 3D model that loads in seconds on a phone.",
   sx3:"On-site session during quiet hours",sx4:"Photo-real models optimised for mobile",sx5:"Published in your menu, ready for service",
-  pr0:"Pricing",pr1:"Start free. Grow at your own pace.",pr2:"Monthly prices, 3D scanning service not included. No commitment.",
-  q0:"FAQ",q1:"Everything you're wondering.",cl1:"Make your guests hungry before they even order.",cl2:"Create your augmented reality menu today. Your first 5 dishes are free.",ft1:"Demo"
+  pr0:"Pricing",pr1:"An offer tailored to your venue.",pr2:"Indicative monthly prices. Your final quote depends on the number of dishes and the 3D scanning service.",
+  q0:"FAQ",q1:"Everything you're wondering.",cl1:"Make your guests hungry before they even order.",cl2:"Tell us about your venue: we'll come back to you with a tailored offer, including 3D scanning of your dishes if needed.",ft1:"Demo",
+  qq0:"Get a quote",qq1:"Your 3D menu, made to measure.",qq2:"Tell us a little about your venue. We'll come back to you with a tailored offer and a demo using your own dishes.",
+  qq3:"Personal demo with one of your dishes",qq4:"On-site 3D scanning if you want it",qq5:"Set-up and print-ready QR codes",
+  qf1:"Your name",qf2:"Venue name",qf3:"City",qf4:"Type",qk1:"Restaurant",qk2:"Café / coffee shop",qk3:"Hotel",qk4:"Other",qf5:"Phone / WhatsApp",qf6:"Email",qf7:"Approximate number of dishes",
+  qf8:"What you're interested in",qw1:"Augmented reality menu",qw2:"3D scanning of my dishes",qw3:"Ordering from the table",qw4:"Connecting my POS",qf9:"Message (optional)",qf10:"Send my request"
 };
 const FAQ = {
   fr:[["Mes clients doivent-ils installer une application ?","Non. Ils scannent le QR code avec l'appareil photo de leur téléphone et le menu s'ouvre dans le navigateur, sur iPhone comme sur Android."],
       ["Comment obtenir les modèles 3D de mes plats ?","Nous pouvons venir les scanner pour vous. Vous pouvez aussi les scanner vous-même avec une application gratuite comme KIRI Engine ou Polycam, puis importer le fichier .glb dans votre espace."],
       ["Est-ce que ça marche sur tous les téléphones ?","Le menu 3D fonctionne sur tous les smartphones récents. Sur Android, le plat se pose directement sur la table ; sur iPhone, il s'affiche dans la caméra et peut être placé sur la table avec la vue AR d'Apple."],
       ["Puis-je modifier mes prix moi-même ?","Oui, à tout moment depuis votre espace restaurant, même depuis votre téléphone. Les changements sont visibles immédiatement."],
+      ["Combien ça coûte ?","Cela dépend du nombre de plats, de la numérisation 3D et des options comme la commande à table. Demandez un devis : nous vous répondons avec une offre adaptée."],
       ["Le menu est-il disponible en arabe ?","Oui. Chaque plat peut avoir un nom et une description en français, en anglais et en arabe, et le client choisit sa langue."]],
   en:[["Do my guests need to install an app?","No. They scan the QR code with their phone camera and the menu opens in the browser, on iPhone and Android."],
       ["How do I get 3D models of my dishes?","We can come and scan them for you. You can also scan them yourself with a free app like KIRI Engine or Polycam, then upload the .glb file in your dashboard."],
       ["Does it work on every phone?","The 3D menu works on all recent smartphones. On Android the dish lands right on the table; on iPhone it appears in the camera and can be placed on the table with Apple's AR view."],
       ["Can I change my prices myself?","Yes, at any time from your restaurant dashboard, even from your phone. Changes show up immediately."],
+      ["How much does it cost?","It depends on the number of dishes, 3D scanning and options like table ordering. Ask for a quote and we'll reply with a tailored offer."],
       ["Is the menu available in Arabic?","Yes. Every dish can have a name and description in French, English and Arabic, and guests choose their language."]]
 };
 const FR = {}; document.querySelectorAll("[data-i]").forEach((el) => (FR[el.dataset.i] ??= el.dataset.html !== undefined ? el.innerHTML : el.textContent));
@@ -410,21 +467,41 @@ QRCode.toDataURL(new URL("demo/", location.href).href, { margin: 1, width: 300, 
 /* pricing comes from the plans set in the dashboard */
 function renderPlans() {
   const box = document.getElementById("plans");
-  const list = plans || [{ name: "Free trial", price_month: 0, currency: "MAD", max_items: 5, max_restaurants: 1 }, { name: "Pro", price_month: 299, currency: "MAD", max_items: null, max_restaurants: 1 }, { name: "Multi-site", price_month: 799, currency: "MAD", max_items: null, max_restaurants: 5 }];
+  const list = (plans || [{ name: "Pro", price_month: 299, currency: "MAD", max_items: null, max_restaurants: 1 }, { name: "Multi-site", price_month: 799, currency: "MAD", max_items: null, max_restaurants: 5 }]).filter((p) => +p.price_month > 0);
   const best = list.length > 1 ? list[Math.min(1, list.length - 1)] : null;
   const T = lang === "en"
-    ? { mo: "/ month", dishes: (n) => (n == null ? "Unlimited dishes" : `Up to ${n} dishes`), rest: (n) => `${n} restaurant${n > 1 ? "s" : ""}`, all: ["AR menu on iPhone & Android", "FR · EN · AR", "QR codes for every table", "Dashboard & analytics"], go: "Get started", pop: "Most popular", free: "Free" }
-    : { mo: "/ mois", dishes: (n) => (n == null ? "Plats illimités" : `Jusqu'à ${n} plats`), rest: (n) => `${n} restaurant${n > 1 ? "s" : ""}`, all: ["Menu AR sur iPhone & Android", "FR · EN · AR", "QR codes pour chaque table", "Espace restaurant & statistiques"], go: "Commencer", pop: "Le plus choisi", free: "Gratuit" };
+    ? { mo: "/ month", from: "From", dishes: (n) => (n == null ? "Unlimited dishes" : `Up to ${n} dishes`), rest: (n) => `${n} restaurant${n > 1 ? "s" : ""}`, all: ["AR menu on iPhone & Android", "FR · EN · AR", "QR codes for every table", "Dashboard & analytics"], go: "Get a quote", pop: "Most popular", free: "Free" }
+    : { mo: "/ mois", from: "À partir de", dishes: (n) => (n == null ? "Plats illimités" : `Jusqu'à ${n} plats`), rest: (n) => `${n} restaurant${n > 1 ? "s" : ""}`, all: ["Menu AR sur iPhone & Android", "FR · EN · AR", "QR codes pour chaque table", "Espace restaurant & statistiques"], go: "Demander un devis", pop: "Le plus choisi", free: "Gratuit" };
   box.innerHTML = list.map((p) => `<div class="plan ${p === best ? "best" : ""}">
     ${p === best ? `<span class="tagb">${T.pop}</span>` : ""}<h3>${esc(p.name)}</h3>
-    <div class="price">${+p.price_month === 0 ? T.free : `${Number(p.price_month).toLocaleString("fr-MA")} <small>${esc(p.currency)} ${T.mo}</small>`}</div>
+    <div class="muted" style="font-size:13px;opacity:.75">${T.from}</div><div class="price">${+p.price_month === 0 ? T.free : `${Number(p.price_month).toLocaleString("fr-MA")} <small>${esc(p.currency)} ${T.mo}</small>`}</div>
     <ul><li>${T.dishes(p.max_items)}</li><li>${T.rest(p.max_restaurants || 1)}</li>${T.all.map((x) => `<li>${x}</li>`).join("")}</ul>
-    <a class="btn ${p === best ? "hot" : "dark"}" href="admin/">${T.go}</a></div>`).join("");
+    <a class="btn ${p === best ? "hot" : "dark"}" href="#quote">${T.go}</a></div>`).join("");
 }
 try {
   const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   sb.from("plans").select("name,price_month,currency,max_items,max_restaurants").eq("active", true).order("price_month").then(({ data }) => { if (data && data.length) { plans = data; renderPlans(); } });
 } catch {}
+
+/* quote form */
+const qf = document.getElementById("qform"), qmsg = document.getElementById("qmsg");
+const QT = { fr: { need: "Indiquez votre nom, votre établissement et un téléphone ou un email.", ok: "Merci ! Votre demande est bien reçue. Nous vous recontactons très vite.", bad: "L'envoi n'a pas fonctionné. Réessayez dans un instant.", sending: "Envoi…" },
+             en: { need: "Please give your name, your venue and a phone number or email.", ok: "Thank you! Your request has been received. We'll get back to you very soon.", bad: "Sending failed. Please try again in a moment.", sending: "Sending…" } };
+qf.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const q = QT[lang], btn = qf.querySelector("button[type=submit]"), v = (n) => qf[n].value.trim();
+  if (v("website")) return;
+  if (v("name").length < 2 || v("business").length < 2 || (!v("phone") && !v("email"))) { qmsg.className = "qmsg bad"; qmsg.textContent = q.need; return; }
+  btn.disabled = true; const label = btn.textContent; btn.textContent = q.sending;
+  try {
+    const sb2 = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const { error } = await sb2.from("leads").insert({ name: v("name"), business: v("business"), city: v("city") || null, phone: v("phone") || null, email: v("email") || null, kind: qf.kind.value, dishes: qf.dishes.value,
+      wants: [...qf.querySelectorAll("input[name=wants]:checked")].map((i) => i.value), message: v("message") || null, lang });
+    if (error) throw error;
+    qf.reset(); qmsg.className = "qmsg ok"; qmsg.textContent = q.ok;
+  } catch (err) { qmsg.className = "qmsg bad"; qmsg.textContent = q.bad; }
+  btn.disabled = false; btn.textContent = label;
+});
 
 /* nav + reveal */
 const nav = document.getElementById("nav");
