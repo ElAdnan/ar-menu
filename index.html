@@ -223,7 +223,7 @@ footer a{text-decoration:none}footer .sp{flex:1}
     <span class="eyebrow"><b></b><span data-i="h0">Menus en réalité augmentée · sans application</span></span>
     <h1 data-i="h1" data-html>Le plat arrive sur la table <em>avant la commande.</em></h1>
     <p class="lead" data-i="h2">Vos clients scannent le QR code de leur table : la caméra s'ouvre et chaque plat apparaît en 3D, en taille réelle, devant eux. Ils glissent pour voir le suivant. Ils commandent avec les yeux.</p>
-    <div class="ctas"><a class="btn hot" href="demo/" data-i="c1">Voir la démo en direct →</a><a class="btn ghost" href="#quote" data-i="c2">Demander un devis</a></div>
+    <div class="ctas"><a class="btn hot" href="m/?r=bistro-atlas&amp;t=1" data-i="c1">Voir la démo en direct →</a><a class="btn ghost" href="#quote" data-i="c2">Demander un devis</a></div>
     <div class="ticks"><span data-i="t1">iPhone & Android</span><span data-i="t2">Aucune appli à installer</span><span data-i="t3">Français · English · العربية</span></div>
   </div>
   <div class="stage" aria-label="Aperçu d'un menu en réalité augmentée">
@@ -370,11 +370,11 @@ footer a{text-decoration:none}footer .sp{flex:1}
 <section class="close"><div class="wrap">
   <h2 class="h2" data-i="cl1">Donnez faim à vos clients avant même qu'ils commandent.</h2>
   <p class="sub" data-i="cl2">Parlez-nous de votre établissement : nous revenons vers vous avec une offre adaptée, scan 3D de vos plats compris si besoin.</p>
-  <div class="ctas"><a class="btn hot" href="#quote" data-i="c2">Demander un devis</a><a class="btn ghost" href="demo/" data-i="c1">Voir la démo en direct →</a></div>
+  <div class="ctas"><a class="btn hot" href="#quote" data-i="c2">Demander un devis</a><a class="btn ghost" href="m/?r=bistro-atlas&amp;t=1" data-i="c1">Voir la démo en direct →</a></div>
 </div></section>
 </main>
 
-<footer><div class="wrap"><span class="logo" style="color:#f6ecdd"><i>◆</i>AR Menu</span><span class="sp"></span><a href="demo/" data-i="ft1">Démo</a><a href="admin/" data-i="n5">Espace restaurant</a><span>© 2026 AR Menu · Maroc</span></div></footer>
+<footer><div class="wrap"><span class="logo" style="color:#f6ecdd"><i>◆</i>AR Menu</span><span class="sp"></span><a href="m/?r=bistro-atlas&amp;t=1" data-i="ft1">Démo</a><a href="admin/" data-i="n5">Espace restaurant</a><span>© 2026 AR Menu · Maroc</span></div></footer>
 
 <script type="module">
 import QRCode from "https://cdn.jsdelivr.net/npm/qrcode@1.5.3/+esm";
@@ -464,7 +464,7 @@ document.querySelector(".pick").addEventListener("click", (e) => { const b = e.t
   tryMv.src = DISH[b.dataset.m].src; });
 
 /* QR to the demo for desktop visitors */
-QRCode.toDataURL(new URL("demo/", location.href).href, { margin: 1, width: 300, color: { dark: "#1c120c", light: "#ffffff" } }).then((u) => (document.getElementById("qrimg").src = u)).catch(() => {});
+QRCode.toDataURL(new URL("m/?r=bistro-atlas&t=1", location.href).href, { margin: 1, width: 300, color: { dark: "#1c120c", light: "#ffffff" } }).then((u) => (document.getElementById("qrimg").src = u)).catch(() => {});
 
 /* pricing comes from the plans set in the dashboard */
 function renderPlans() {
