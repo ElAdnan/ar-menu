@@ -79,6 +79,8 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .obanner small{display:block;font-weight:400;opacity:.9;font-size:13px}
 @keyframes drop{from{transform:translate(-50%,-140%)}}
 .rev{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:16px;text-align:center}.rev h3{margin:0;font:600 17px Outfit,sans-serif}.stars{display:flex;justify-content:center;gap:6px}.stars button{font-size:34px;line-height:1;color:#ffffff40;padding:2px 4px;min-width:44px;min-height:44px}.stars button.on{color:#ffc83d}.rev textarea{width:100%;min-height:64px;border-radius:12px;border:1px solid var(--line);background:#ffffff10;color:inherit;padding:10px;font:inherit;resize:vertical}.rev .go{height:46px;border-radius:14px;background:var(--accent);color:#fff;font-weight:600}.rev .go:disabled{opacity:.5}.rev a.go{display:flex;align-items:center;justify-content:center;text-decoration:none}
+.grp{display:grid;gap:8px;padding:14px;border:1px dashed var(--line);border-radius:16px}.grp h3{margin:0;font:600 16px Outfit,sans-serif}.grp p{margin:0;opacity:.8;font-size:14px}.grp .go{height:46px;border-radius:14px;background:#ffffff1a;font-weight:600}
+.gwho{font-size:13px;text-transform:uppercase;letter-spacing:.06em;opacity:.65;margin-top:6px}.gline{display:flex;gap:8px;font-size:15px;opacity:.9}.gline span{flex:1}.gon{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;background:#ffffff12;border-radius:12px;padding:8px 12px}.gon button{text-decoration:underline;opacity:.8;font-size:13px}
 .sound{display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;opacity:.85;min-height:40px}
 .badges{display:flex;flex-wrap:wrap;gap:6px}.badges:empty{display:none}
 .bdg{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:#ffffff22}
@@ -167,6 +169,9 @@ const T={
 Object.assign(T.en,{rateQ:"How was your meal?",revPh:"A word for the team (optional)",revSend:"Send my review",revThanks:"Thank you for your review!",revGoogle:"Share it on Google too",revErr:"Couldn't send your review. Please try again."});
 Object.assign(T.fr,{rateQ:"Comment était votre repas ?",revPh:"Un mot pour l'équipe (facultatif)",revSend:"Envoyer mon avis",revThanks:"Merci pour votre avis !",revGoogle:"Le partager aussi sur Google",revErr:"Impossible d'envoyer votre avis. Réessayez."});
 Object.assign(T.ar,{rateQ:"كيف كانت وجبتك؟",revPh:"كلمة للفريق (اختياري)",revSend:"أرسل تقييمي",revThanks:"شكرًا على تقييمك!",revGoogle:"شاركه أيضًا على Google",revErr:"تعذّر إرسال تقييمك. حاول مرة أخرى."});
+Object.assign(T.en,{gTitle:"Ordering with others?",gText:"Everyone adds their dishes from their own phone. One order goes to the kitchen.",gName:"Your first name",gJoin:"Order together at this table",gLeave:"Leave the group",gTable:"At the table",gYou:"You",gAll:"Send for the whole table",gTot:"Table total",gBusy:"{n} at this table already ordering — join them",gSentBy:"Order sent by {w}",gOn:"Group order · Table {t}",ping_group:"Your table's order was sent!"});
+Object.assign(T.fr,{gTitle:"Vous commandez à plusieurs ?",gText:"Chacun ajoute ses plats depuis son téléphone. Une seule commande part en cuisine.",gName:"Votre prénom",gJoin:"Commander ensemble à cette table",gLeave:"Quitter le groupe",gTable:"À la table",gYou:"Vous",gAll:"Envoyer pour toute la table",gTot:"Total de la table",gBusy:"{n} personne(s) commandent déjà à cette table — rejoignez-les",gSentBy:"Commande envoyée par {w}",gOn:"Commande de groupe · Table {t}",ping_group:"La commande de la table est partie !"});
+Object.assign(T.ar,{gTitle:"تطلبون معًا؟",gText:"يضيف كل شخص أطباقه من هاتفه. يُرسَل طلب واحد إلى المطبخ.",gName:"اسمك الأول",gJoin:"اطلبوا معًا على هذه الطاولة",gLeave:"مغادرة المجموعة",gTable:"على الطاولة",gYou:"أنت",gAll:"أرسل لكل الطاولة",gTot:"مجموع الطاولة",gBusy:"{n} على هذه الطاولة يطلبون الآن — انضم إليهم",gSentBy:"أرسل الطلب {w}",gOn:"طلب جماعي · طاولة {t}",ping_group:"تم إرسال طلب الطاولة!"});
 let CATS=[],ITEMS=[],R=null;
 const sb=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 const Q=new URLSearchParams(location.search),SLUG=Q.get("r")||"",TABLE=Q.get("t")||"";
@@ -351,6 +356,25 @@ function gestureUp(e){if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);
 for(const el of [surface,$("#ui")]){el.addEventListener("pointerdown",gestureDown);el.addEventListener("pointermove",gestureMove);el.addEventListener("pointerup",gestureUp);el.addEventListener("pointercancel",gestureUp)}
 /* ---------- ordering ---------- */
 const cart=new Map();let orderNote="",tableIn=TABLE,sentOrder=null,poll=null;
+/* group ordering: everyone at the same table shares one cart (needs the table from the QR code) */
+let DEVICE="";try{DEVICE=localStorage.getItem("arm-dev")||"";if(!DEVICE){DEVICE=Math.random().toString(36).slice(2,12);localStorage.setItem("arm-dev",DEVICE)}}catch{DEVICE=Math.random().toString(36).slice(2,12)}
+const GKEY=()=>"arm-group-"+SLUG+"-"+TABLE;
+let group=null,gData={lines:[],order:null},gPoll=null,gPushT=null;
+try{group=JSON.parse(sessionStorage.getItem(GKEY())||"null")}catch{}
+const others=()=>(gData.lines||[]).filter(l=>l.d!==DEVICE);
+const myLines=()=>[...cart.values()].map(c=>({item_id:c.id,qty:c.qty,opts:c.opts,note:c.note}));
+function gApply(d){if(!d)return;gData=d;
+  const o=d.order;
+  if(group&&o&&new Date(o.at)>new Date(group.at)&&o.id!==sentOrder?.id&&o.id!==group.seen){group.seen=o.id;try{sessionStorage.setItem(GKEY(),JSON.stringify(group))}catch{}
+    sentOrder={id:o.id,number:o.number,total:+o.total,currency:o.currency,status:o.status,by:o.by};cart.clear();try{sessionStorage.setItem("arm-order-"+SLUG,JSON.stringify(sentOrder))}catch{}
+    track();ping(o.status==="new"?"group":o.status)}
+  updCart();if(!$("#cart").hidden&&!document.activeElement?.matches?.("#cartP input,#cartP textarea"))renderCart()}
+async function gSync(push){if(!group||!TABLE)return;
+  const {data,error}=await sb.rpc("group_sync",{p_slug:SLUG,p_table:TABLE,p_device:DEVICE,p_who:group.who,p_lines:push?myLines():null});
+  if(!error)gApply(data)}
+function gPush(){if(!group)return;clearTimeout(gPushT);gPushT=setTimeout(()=>gSync(true),400)}
+function gStart(){clearInterval(gPoll);gPoll=setInterval(()=>{if(!document.hidden)gSync(false)},4000)}
+async function gPeek(){if(!TABLE||!R?.ordering_enabled)return;const {data}=await sb.rpc("group_sync",{p_slug:SLUG,p_table:TABLE,p_device:DEVICE});if(data){gData=data;updCart()}}
 /* cart entries are keyed by dish + chosen options */
 const keyOf=(id,opts)=>id+"|"+JSON.stringify(opts||[]);
 const qtyOf=id=>[...cart.values()].filter(c=>c.id===id).reduce((a,c)=>a+c.qty,0);
@@ -358,7 +382,7 @@ const unitPrice=(it,opts)=>it.price+(opts||[]).reduce((a,[g,c])=>a+(it.opts[g]?.
 const optNames=(it,opts)=>(opts||[]).map(([g,c])=>it.opts[g]?.choices[c]?.name[lang]).filter(Boolean).join(", ");
 function nowHM(){try{return new Intl.DateTimeFormat("en-GB",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:R?.timezone||"Africa/Casablanca"}).format(new Date())}catch{return new Date().toTimeString().slice(0,5)}}
 function canOrder(it){if(it.soldOut)return false;if(!it.from||!it.to)return true;const n=nowHM();return it.from<=it.to?(n>=it.from&&n<=it.to):(n>=it.from||n<=it.to)}
-function addToCart(it,opts=[],qty=1){const k=keyOf(it.id,opts),c=cart.get(k)||{id:it.id,opts,qty:0,note:""};c.qty=Math.min(20,c.qty+qty);cart.set(k,c);renderCard();updCart();
+function addToCart(it,opts=[],qty=1){const k=keyOf(it.id,opts),c=cart.get(k)||{id:it.id,opts,qty:0,note:""};c.qty=Math.min(20,c.qty+qty);cart.set(k,c);renderCard();updCart();gPush();
   $("#cartBtn").animate?.([{transform:"scale(1)"},{transform:"scale(1.25)"},{transform:"scale(1)"}],{duration:350})}
 function openOptions(it){
   const t=T[lang];let q=1;const sel=it.opts.map(g=>g.multi?[]:(g.required&&g.choices.length===1?[0]:[]));
@@ -393,7 +417,7 @@ function renderSvc(msg=""){
     b.disabled=true;const {data,error}=await sb.rpc("request_service",{p_slug:SLUG,p_table:tb,p_kind:b.dataset.k});
     renderSvc(error?error.message:data?.already?t.already:b.dataset.k==="bill"?t.bOk:t.wOk)});
 }
-function updCart(){const n=[...cart.values()].reduce((a,b)=>a+b.qty,0);$("#cartN").textContent=n;$("#cartBtn").hidden=!R?.ordering_enabled||(!n&&!sentOrder)}
+function updCart(){const n=[...cart.values()].reduce((a,b)=>a+b.qty,0),o=others().reduce((a,b)=>a+b.qty,0);$("#cartN").textContent=n+(group?o:0);$("#cartBtn").hidden=!R?.ordering_enabled||(!n&&!sentOrder&&!o)}
 $("#add").onclick=()=>addDish(list()[idx]);
 $("#cartBtn").onclick=()=>{$("#cart").hidden=false;renderCart()};
 $("#cart").addEventListener("click",e=>{if(e.target.id==="cart")$("#cart").hidden=true});
@@ -414,7 +438,7 @@ function renderCart(err=""){
   const t=T[lang],P=$("#cartP");
   if(sentOrder){
     const st=sentOrder.status||"new",steps=["new","preparing","ready"],k=st==="served"?3:steps.indexOf(st)+1;
-    P.innerHTML=`<h2>${esc(t.sent)}</h2><div class="muted" style="text-align:center;opacity:.8">${esc(t.num)}</div><div class="bignum">#${sentOrder.number}</div>
+    P.innerHTML=`<h2>${esc(t.sent)}</h2>${sentOrder.by?`<div style="text-align:center;opacity:.8">${esc(t.gSentBy.replace("{w}",sentOrder.by))}</div>`:""}<div class="muted" style="text-align:center;opacity:.8">${esc(t.num)}</div><div class="bignum">#${sentOrder.number}</div>
       ${st==="cancelled"?"":`<div class="steps">${steps.map((_,i)=>`<i class="${i<k?"on":""}"></i>`).join("")}</div>`}
       <div style="text-align:center;font-size:18px;font-weight:600">${esc(t["st_"+st]||st)}</div>
       <div class="tot"><span>${esc(t.total)}</span><span>${esc(money(sentOrder.total))}</span></div><p style="margin:0;opacity:.75;font-size:14px;text-align:center">${esc(t.pay)}</p>
@@ -424,24 +448,34 @@ function renderCart(err=""){
     $("#sndt").onclick=()=>{soundOn=!soundOn;try{localStorage.setItem("arm-sound",soundOn?"on":"off")}catch{};armAudio();if(soundOn)chime("preparing");renderCart()};
     $("#keep").onclick=()=>$("#cart").hidden=true;
     bindRev(t);
-    $("#again").onclick=()=>{sentOrder=null;clearInterval(poll);try{sessionStorage.removeItem("arm-order-"+SLUG)}catch{}renderCart();updCart()};
+    $("#again").onclick=()=>{sentOrder=null;if(group)gSync(false);clearInterval(poll);try{sessionStorage.removeItem("arm-order-"+SLUG)}catch{}renderCart();updCart()};
     return;
   }
   const lines=[...cart.entries()].map(([k,c])=>({k,it:ITEMS.find(x=>x.id===c.id),...c})).filter(l=>l.it);
   const total=lines.reduce((a,l)=>a+unitPrice(l.it,l.opts)*l.qty,0);
   const inCart=new Set(lines.map(l=>l.it.id)),pairs=[...new Set(lines.flatMap(l=>l.it.pairs))].map(id=>ITEMS.find(x=>x.id===id)).filter(x=>x&&!inCart.has(x.id)&&canOrder(x)).slice(0,3);
-  P.innerHTML=`<h2>${esc(t.yours)}</h2>${err?`<div class="oerr">${esc(err)}</div>`:""}
+  const oth=group?others():[],othTot=oth.reduce((a,l)=>{const it=ITEMS.find(x=>x.id===l.item_id);return a+(it?unitPrice(it,l.opts)*l.qty:0)},0);
+  const byWho=oth.reduce((m,l)=>{(m[l.who]=m[l.who]||[]).push(l);return m},{});
+  const busy=!group&&TABLE?new Set(others().map(l=>l.d)).size:0;
+  const gBox=!TABLE?"":group?`<div class="gon"><span>👥 ${esc(t.gOn.replace("{t}",TABLE))} · ${esc(group.who)}</span><button id="gLeave">${esc(t.gLeave)}</button></div>`
+    :`<div class="grp"><h3>👥 ${esc(t.gTitle)}</h3><p>${esc(busy?t.gBusy.replace("{n}",busy):t.gText)}</p><input class="tin" id="gName" maxlength="30" placeholder="${esc(t.gName)}" autocomplete="given-name"><button class="go" id="gJoin">${esc(t.gJoin)}</button></div>`;
+  const othHTML=oth.length?`<div class="gwho">${esc(t.gTable)}</div>${Object.entries(byWho).map(([w,ls])=>`<div style="font-weight:600;margin-top:4px">${esc(w)}</div>${ls.map(l=>{const it=ITEMS.find(x=>x.id===l.item_id);return it?`<div class="gline"><b>${l.qty}×</b><span>${esc(it[lang][0])}${l.opts?.length?` <small style="opacity:.7">${esc(optNames(it,l.opts))}</small>`:""}</span><em style="font-style:normal;opacity:.7">${esc(money(unitPrice(it,l.opts)*l.qty))}</em></div>`:""}).join("")}`).join("")}`:"";
+  P.innerHTML=`<h2>${esc(t.yours)}</h2>${err?`<div class="oerr">${esc(err)}</div>`:""}${gBox}${group&&lines.length?`<div class="gwho">${esc(t.gYou)}</div>`:""}
     ${lines.length?lines.map(l=>`<div class="line"><div><b>${esc(l.it[lang][0])}</b>${l.opts.length?`<div class="lopts">${esc(optNames(l.it,l.opts))}</div>`:""}<div style="opacity:.7;font-size:14px">${esc(money(unitPrice(l.it,l.opts)))}</div></div>
       <div class="qty"><button data-q="${esc(l.k)}" data-d="-1" aria-label="-">−</button><span>${l.qty}</span><button data-q="${esc(l.k)}" data-d="1" aria-label="+">+</button></div>
       <input data-n="${esc(l.k)}" value="${esc(l.note)}" placeholder="${esc(t.linePh)}" maxlength="140"></div>`).join("")
-    :`<p style="opacity:.8">${esc(t.cempty)}</p>`}
+    :oth.length?"":`<p style="opacity:.8">${esc(t.cempty)}</p>`}${othHTML}
     ${pairs.length?`<div class="pairs"><h3>${esc(t.goes)}</h3>${pairs.map(x=>`<button class="pair" data-pair="${x.id}"><b>+</b><span>${esc(x[lang][0])}</span><em style="font-style:normal;opacity:.8">${esc(money(x.price))}</em></button>`).join("")}</div>`:""}
-    ${lines.length?`${TABLE?`<div style="opacity:.8">${esc(t.table)} ${esc(TABLE)}</div>`:`<input class="tin" id="tin" inputmode="numeric" placeholder="${esc(t.tablePh)}" value="${esc(tableIn)}" maxlength="20">`}
+    ${lines.length||oth.length?`${TABLE?`<div style="opacity:.8">${esc(t.table)} ${esc(TABLE)}</div>`:`<input class="tin" id="tin" inputmode="numeric" placeholder="${esc(t.tablePh)}" value="${esc(tableIn)}" maxlength="20">`}
     <textarea id="onote" placeholder="${esc(t.notePh)}" maxlength="300" aria-label="${esc(t.note)}">${esc(orderNote)}</textarea>
-    <div class="tot"><span>${esc(t.total)}</span><span>${esc(money(total))}</span></div>
-    <button class="send" id="send">${esc(t.send)}</button>`:""}<button class="ghostb" id="keep">${esc(t.keep)}</button>`;
-  P.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{const c=cart.get(b.dataset.q);c.qty+=+b.dataset.d;if(c.qty<=0)cart.delete(b.dataset.q);renderCart();updCart();renderCard()});
-  P.querySelectorAll("[data-n]").forEach(i=>i.oninput=()=>{const c=cart.get(i.dataset.n);if(c)c.note=i.value});
+    <div class="tot"><span>${esc(oth.length?t.gTot:t.total)}</span><span>${esc(money(total+othTot))}</span></div>
+    <button class="send" id="send">${esc(group?t.gAll:t.send)}</button>`:""}<button class="ghostb" id="keep">${esc(t.keep)}</button>`;
+  P.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{const c=cart.get(b.dataset.q);c.qty+=+b.dataset.d;if(c.qty<=0)cart.delete(b.dataset.q);renderCart();updCart();renderCard();gPush()});
+  P.querySelectorAll("[data-n]").forEach(i=>i.oninput=()=>{const c=cart.get(i.dataset.n);if(c)c.note=i.value;gPush()});
+  $("#gJoin")&&($("#gJoin").onclick=async()=>{const w=$("#gName").value.trim();if(!w)return $("#gName").focus();
+    group={who:w,at:new Date(Date.now()-5000).toISOString()};try{sessionStorage.setItem(GKEY(),JSON.stringify(group))}catch{};await gSync(true);gStart();renderCart()});
+  $("#gLeave")&&($("#gLeave").onclick=async()=>{const g=group;cart.clear();await sb.rpc("group_sync",{p_slug:SLUG,p_table:TABLE,p_device:DEVICE,p_who:g.who,p_lines:[]});
+    group=null;clearInterval(gPoll);try{sessionStorage.removeItem(GKEY())}catch{};gData={lines:[],order:null};renderCart();updCart();renderCard()});
   P.querySelectorAll("[data-pair]").forEach(b=>b.onclick=()=>{const x=ITEMS.find(i=>i.id===b.dataset.pair);if(x.opts.length)openOptions(x);else{addToCart(x);renderCart()}});
   $("#onote")&&($("#onote").oninput=e=>orderNote=e.target.value);
   $("#tin")&&($("#tin").oninput=e=>tableIn=e.target.value);
@@ -449,6 +483,12 @@ function renderCart(err=""){
   $("#send")&&($("#send").onclick=async()=>{armAudio();
     if(!TABLE&&!tableIn.trim())return $("#tin").focus();
     const b=$("#send");b.disabled=true;b.textContent=t.sending;
+    if(group){clearTimeout(gPushT);const s1=await sb.rpc("group_sync",{p_slug:SLUG,p_table:TABLE,p_device:DEVICE,p_who:group.who,p_lines:myLines()});if(s1.error)return renderCart(s1.error.message);
+      const {data,error}=await sb.rpc("group_send",{p_slug:SLUG,p_table:TABLE,p_device:DEVICE,p_who:group.who,p_note:orderNote||null,p_lang:lang});
+      if(error)return renderCart(error.message);
+      group.seen=data.id;try{sessionStorage.setItem(GKEY(),JSON.stringify(group))}catch{}
+      sentOrder={...data,status:"new",by:group.who};cart.clear();orderNote="";gData={lines:[],order:null};try{sessionStorage.setItem("arm-order-"+SLUG,JSON.stringify(sentOrder))}catch{}
+      track();renderCart();updCart();renderCard();return}
     const {data,error}=await sb.rpc("place_order",{p_slug:SLUG,p_table:TABLE||tableIn.trim(),p_items:lines.map(l=>({item_id:l.it.id,qty:l.qty,note:l.note,opts:l.opts})),p_note:orderNote||null,p_lang:lang});
     if(error)return renderCart(error.message);
     sentOrder={...data,status:"new"};cart.clear();orderNote="";try{sessionStorage.setItem("arm-order-"+SLUG,JSON.stringify(sentOrder))}catch{}
@@ -503,6 +543,7 @@ async function boot(){
     en:[pick(x.name,"en"),pick(x.description,"en")],fr:[pick(x.name,"fr"),pick(x.description,"fr")],ar:[pick(x.name,"ar"),pick(x.description,"ar")]}));
   try{if(!sessionStorage.getItem("arm-v-"+SLUG)){sessionStorage.setItem("arm-v-"+SLUG,"1");sb.rpc("log_visit",{p_slug:SLUG,p_table:TABLE||null,p_lang:lang}).then(()=>{},()=>{})}}catch{}
   try{const o=JSON.parse(sessionStorage.getItem("arm-order-"+SLUG)||"null");if(o&&R.ordering_enabled){sentOrder=o;track()}}catch{}
+  if(R.ordering_enabled&&TABLE){if(group){gSync(false);gStart()}else gPeek()}
   renderUI();frame();
 }
 boot();

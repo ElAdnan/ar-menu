@@ -176,3 +176,4 @@ body.kitchen-mode{background:#14100d}
 .kstock button{background:#221b16;border:2px solid #3d332b;color:#f3ece4;border-radius:14px;padding:14px;text-align:left;font-size:17px;font-weight:600;min-height:70px}
 .kstock button small{display:block;font-weight:400;font-size:13px;opacity:.75}
 .kstock button.out{border-color:#c0392b;background:#3a1d18}
+pre.tpl{background:#f6f3ee;border-radius:10px;padding:10px 12px;white-space:pre-wrap;font:13px/1.5 ui-monospace,Menlo,monospace;margin:6px 0 0}

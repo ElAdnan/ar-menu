@@ -88,13 +88,14 @@ async function route() {
     if (a === "users" && isSuper()) return await usersView();
     if (a === "plans" && isSuper()) return await plansView();
     if (a === "coupons" && isSuper()) return await couponsView();
+    if (a === "whatsapp" && isSuper()) return await whatsappView();
     if (a === "account") return await accountView();
     location.hash = "#/";
   } catch (e) { console.error(e); app.innerHTML = shell(`<div class="err">${esc(friendly(e))}</div>`); }
 }
 
 function shell(content, active = "") {
-  const nav = [["#/", "Restaurants", "rest"], ...(isSuper() ? [["#/analytics", "Analytics", "analytics"], ["#/leads", `Quote requests${S.newLeads ? ` <span class="pill red">${S.newLeads}</span>` : ""}`, "leads"], ["#/plans", "Plans", "plans"], ["#/coupons", "Coupons", "coupons"], ["#/users", "Users", "users"]] : []), ["#/account", "Account", "account"]];
+  const nav = [["#/", "Restaurants", "rest"], ...(isSuper() ? [["#/analytics", "Analytics", "analytics"], ["#/leads", `Quote requests${S.newLeads ? ` <span class="pill red">${S.newLeads}</span>` : ""}`, "leads"], ["#/plans", "Plans", "plans"], ["#/coupons", "Coupons", "coupons"], ["#/whatsapp", "WhatsApp", "whatsapp"], ["#/users", "Users", "users"]] : []), ["#/account", "Account", "account"]];
   return `<div class="shell"><nav class="side" aria-label="Main">
     <div class="logo">AR Menu</div>
     ${nav.map(([href, label, k]) => `<a href="${href}" class="${active === k ? "on" : ""}">${label}</a>`).join("")}
@@ -250,6 +251,9 @@ function restaurantForm(r = null, preset = {}) {
       <label class="field"><span>Title · ${v}</span><input type="text" name="wt_${k}" dir="${k === "ar" ? "rtl" : "ltr"}" value="${esc((r.welcome_title || {})[k] || "")}" placeholder="${esc({ fr: "Bienvenue chez ", en: "Welcome to ", ar: "مرحبًا بكم في " }[k] + (r.name || "…"))}"></label>
       <label class="field"><span>Text · ${v}</span><input type="text" name="wx_${k}" dir="${k === "ar" ? "rtl" : "ltr"}" value="${esc((r.welcome_text || {})[k] || "")}" placeholder="${esc({ fr: "Pointez la caméra vers la table…", en: "Point your camera at the table…", ar: "وجّه الكاميرا نحو الطاولة…" }[k])}"></label></div>`).join("")}
     <label class="field"><span>Google review link (optional)</span><input type="url" name="google_review_url" value="${esc(r.google_review_url || "")}" placeholder="https://g.page/r/…/review"><small>Happy guests (4 or 5 stars) are invited to post their review on Google. In Google Business Profile: <b>Ask for reviews</b> → copy the link.</small></label>
+    <div class="card" style="margin:6px 0 14px;background:#f1faf5;display:grid;gap:6px"><h3>WhatsApp alerts</h3>
+      <label class="check"><input type="checkbox" name="wa_on" ${r.whatsapp_alerts ? "checked" : ""}> Send new orders, waiter calls and bill requests by WhatsApp</label>
+      <label class="field" style="margin:0"><span>Phone numbers (international format, comma separated)</span><input type="text" name="wa_nums" inputmode="tel" value="${esc((r.whatsapp_numbers || []).join(", "))}" placeholder="+212 6 12 34 56 78, +212 7 …"><small>The manager's phone, the counter… Messages come from the AR Menu WhatsApp number.</small></label></div>
     <label class="check"><input type="checkbox" name="active" ${r.active ? "checked" : ""}> Menu is live for customers</label>
     ${isSuper() ? (() => { const sub = one(r.sub) || {}; return `<div class="card" style="margin-top:14px;background:#fff8ef;display:grid;gap:4px">
       <h3>Plan & subscription</h3><small class="muted">The plan decides whether the menu has the order button.</small>
@@ -308,6 +312,8 @@ function restaurantForm(r = null, preset = {}) {
       currency: f.currency.value, default_lang: langs.includes(f.default_lang.value) ? f.default_lang.value : langs[0], languages: langs,
       welcome_title: Object.fromEntries(langs.map((l) => [l, f["wt_" + l].value.trim()]).filter(([, v]) => v)),
       welcome_text: Object.fromEntries(langs.map((l) => [l, f["wx_" + l].value.trim()]).filter(([, v]) => v)),
+      whatsapp_alerts: f.wa_on.checked,
+      whatsapp_numbers: f.wa_nums.value.split(/[,;\n]/).map((x) => x.replace(/[^\d+]/g, "")).filter((x) => x.replace(/\D/g, "").length >= 8).slice(0, 5),
       google_review_url: /^https:\/\/\S+$/.test(f.google_review_url.value.trim()) ? f.google_review_url.value.trim() : null,
       brand_color: f.brand_color.value, ...(edit ? {} : { tables_count: Math.max(1, Math.min(300, +f.tables_count.value || 10)) }), active: f.active.checked,
     };
@@ -487,13 +493,23 @@ function itemForm(r, cats, it, items) {
     if (d.cadd !== undefined) { groups[+d.cadd].choices.push({ name: {}, price: 0 }); drawOpts(); }
     if (d.cdel !== undefined) { const [g, c] = d.cdel.split(":").map(Number); groups[g].choices.splice(c, 1); drawOpts(); } });
   drawOpts();
-  f.glb.addEventListener("change", () => {
-    file = f.glb.files[0]; if (!file) return;
-    if (!/\.glb$/i.test(file.name)) { file = null; return toast("Please choose a .glb file.", true); }
-    if (file.size > 50 * 1024 * 1024) { file = null; return toast("That file is over 50 MB. Compress it first.", true); }
+  f.glb.addEventListener("change", async () => {
+    const picked = f.glb.files[0]; if (!picked) return;
+    if (!/\.glb$/i.test(picked.name)) { file = null; return toast("Please choose a .glb file.", true); }
+    if (picked.size > 400 * 1024 * 1024) { file = null; return toast("That file is over 400 MB. Please export a lighter version.", true); }
+    const info = document.getElementById("glbinfo"), sub = f.querySelector("button[type=submit]"), head = `${picked.name} · ${fmtSize(picked.size)}`;
+    file = null; sub.disabled = true; info.textContent = `${head} — optimizing…`;
+    try {
+      const { optimizeGlb } = await import(`./optimize.js${new URL(import.meta.url).search}`);
+      const res = await optimizeGlb(picked, (step) => (info.textContent = `${head} — ${step}`));
+      file = res.file.size < picked.size ? res.file : picked;
+      info.textContent = file === picked ? `${head} — already light, uploaded as is.` : `${head} → ${fmtSize(file.size)}, optimized automatically for phones.`;
+    } catch (e2) { console.warn(e2); file = picked; info.textContent = `${head} — couldn't optimize this file, it will be uploaded as is.`; }
+    sub.disabled = false;
+    if (file.size > 50 * 1024 * 1024) { file = null; info.textContent += " Still over 50 MB: please export a lighter version."; return; }
+    if (file.size > 8e6) info.textContent += " Still large: may load slowly on mobile data.";
     mv.hidden = false; document.getElementById("nomodel")?.remove();
     mv.src = URL.createObjectURL(file); removeModel = false;
-    document.getElementById("glbinfo").textContent = `${file.name} · ${fmtSize(file.size)}${file.size > 8e6 ? " — large: may load slowly on mobile data" : ""}`;
   });
   document.getElementById("rmglb")?.addEventListener("click", () => { removeModel = true; file = null; mv.hidden = true; document.getElementById("glbinfo").textContent = "The 3D model will be removed when you save."; });
   document.getElementById("deli")?.addEventListener("click", () => confirmBox(`Delete “${t(it.name, r.default_lang)}”?`, "The dish and its 3D file are removed from the menu.", "Delete dish", () => guard(async () => {
@@ -1048,6 +1064,54 @@ async function kitchenView(id) {
     if (!location.hash.startsWith("#/kitchen/")) return document.removeEventListener("visibilitychange", rewake);
     if (document.visibilityState === "visible") try { S.wake = await navigator.wakeLock?.request("screen"); } catch {}
   });
+}
+
+/* ---------- WhatsApp settings (super admin) ---------- */
+async function whatsappView() {
+  const st = check(await sb.rpc("wa_status"));
+  const logs = (await sb.rpc("wa_log")).data || [];
+  const restos = check(await sb.from("restaurants").select("id,name,whatsapp_alerts,whatsapp_numbers").order("name"));
+  app.innerHTML = shell(`<div class="head"><div><h1>WhatsApp alerts</h1><p>Restaurants get new orders, waiter calls and bill requests on WhatsApp, sent from your WhatsApp Business number.</p></div></div>
+    <div class="grid2" style="align-items:start">
+      <form class="card" id="waf" novalidate><h3 style="margin-bottom:10px">Meta connection</h3>
+        <label class="check"><input type="checkbox" name="enabled" ${st.enabled ? "checked" : ""}> Alerts switched on</label>
+        <label class="field"><span>Phone number ID</span><input type="text" name="phone_id" value="${esc(st.phone_id || "")}" placeholder="e.g. 123456789012345" inputmode="numeric"><small>Meta for Developers → your app → WhatsApp → API Setup.</small></label>
+        <label class="field"><span>Permanent access token</span><input type="password" name="token" autocomplete="off" placeholder="${st.has_token ? "Saved ✓ — paste a new one to replace it" : "Paste the token"}"><small>Stored encrypted in the database (Supabase Vault). It is never shown again or sent to the website.</small></label>
+        <div class="grid3"><label class="field"><span>Order template</span><input type="text" name="tpl_order" value="${esc(st.tpl_order || "")}"></label>
+          <label class="field"><span>Request template</span><input type="text" name="tpl_service" value="${esc(st.tpl_service || "")}"></label>
+          <label class="field"><span>Template language</span><input type="text" name="tpl_lang" value="${esc(st.tpl_lang || "fr")}"></label></div>
+        <button class="btn primary">Save</button></form>
+      <div class="card"><h3 style="margin-bottom:8px">Send a test</h3>
+        <div class="row" style="flex-wrap:nowrap"><input type="text" id="watest" inputmode="tel" placeholder="+212 6…" style="flex:1"><button class="btn" id="wasend">Send test</button></div>
+        <small class="muted">Sends the order template with sample values. Check below for Meta's answer.</small>
+        <h3 style="margin:16px 0 8px">Meta's latest answers</h3>
+        ${logs.length ? logs.map((l) => `<div style="border-top:1px solid var(--line);padding:8px 0;font-size:13px"><span class="pill ${l.status_code >= 200 && l.status_code < 300 ? "green" : "red"}">${l.status_code ?? "no answer"}</span> <span class="muted">${esc(ago(l.created))}</span><div style="word-break:break-all;margin-top:4px">${esc(l.content || "")}</div></div>`).join("") : `<p class="muted">Nothing sent yet.</p>`}
+        <button class="btn small" id="warefresh" style="margin-top:8px">Refresh</button></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h3 style="margin-bottom:8px">Templates to create in Meta</h3>
+      <p class="muted" style="margin-top:0">WhatsApp Manager → Message templates → Create. Category <b>Utility</b>, language French. Use exactly these names and the same numbered variables. Meta refuses a template that starts or ends with a variable, so keep a sentence at the end:</p>
+      <div class="grid2"><div><b>new_order</b><pre class="tpl">🛎️ Nouvelle commande #{{1}} – {{2}}
+Table : {{3}}
+{{4}}
+Total : {{5}}
+Ouvrez votre tableau de bord AR Menu pour la traiter.</pre></div>
+      <div><b>table_request</b><pre class="tpl">🙋 {{1}} : la table {{2}} {{3}}. Merci de vous en occuper.</pre></div></div>
+      <small class="muted">Templates are usually approved within minutes to a few hours.</small></div>
+    <div class="card" style="margin-top:16px"><h3 style="margin-bottom:8px">Restaurants</h3>
+      ${restos.map((x) => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line)"><a href="#/r/${x.id}" style="flex:1;font-weight:600">${esc(x.name)}</a><span class="muted" style="font-size:13px">${esc((x.whatsapp_numbers || []).join(", ") || "no number")}</span><span class="pill ${x.whatsapp_alerts && x.whatsapp_numbers?.length ? "green" : ""}">${x.whatsapp_alerts && x.whatsapp_numbers?.length ? "On" : "Off"}</span></div>`).join("")}
+      <small class="muted">Each restaurant sets its numbers in Restaurant settings → WhatsApp alerts.</small></div>`, "whatsapp");
+  const f = document.getElementById("waf");
+  f.onsubmit = (e) => { e.preventDefault(); guard(async () => {
+    check(await sb.rpc("wa_save", { p_phone_id: f.phone_id.value, p_tpl_order: f.tpl_order.value, p_tpl_service: f.tpl_service.value, p_lang: f.tpl_lang.value, p_enabled: f.enabled.checked, p_token: f.token.value || null }));
+    f.token.value = ""; toast("WhatsApp settings saved."); route();
+  }); };
+  document.getElementById("wasend").onclick = () => guard(async () => {
+    const to = document.getElementById("watest").value.trim(); if (!to) return toast("Enter a phone number.", true);
+    const id = check(await sb.rpc("wa_test", { p_to: to }));
+    if (!id) return toast("Not sent: add the phone number ID, the token and the template name first.", true);
+    toast("Test sent. Meta's answer appears in a few seconds."); setTimeout(route, 4000);
+  });
+  document.getElementById("warefresh").onclick = route;
 }
 
 /* ---------- quote requests (super admin) ---------- */
