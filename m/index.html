@@ -78,6 +78,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .obanner{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);z-index:9;width:min(92vw,420px);padding:14px 18px;border-radius:18px;background:var(--accent);color:#fff;font:600 16px Outfit,sans-serif;text-align:center;box-shadow:0 16px 40px #0008;pointer-events:auto;animation:drop .45s cubic-bezier(.2,1.4,.4,1)}
 .obanner small{display:block;font-weight:400;opacity:.9;font-size:13px}
 @keyframes drop{from{transform:translate(-50%,-140%)}}
+.rev{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:16px;text-align:center}.rev h3{margin:0;font:600 17px Outfit,sans-serif}.stars{display:flex;justify-content:center;gap:6px}.stars button{font-size:34px;line-height:1;color:#ffffff40;padding:2px 4px;min-width:44px;min-height:44px}.stars button.on{color:#ffc83d}.rev textarea{width:100%;min-height:64px;border-radius:12px;border:1px solid var(--line);background:#ffffff10;color:inherit;padding:10px;font:inherit;resize:vertical}.rev .go{height:46px;border-radius:14px;background:var(--accent);color:#fff;font-weight:600}.rev .go:disabled{opacity:.5}.rev a.go{display:flex;align-items:center;justify-content:center;text-decoration:none}
 .sound{display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;opacity:.85;min-height:40px}
 .badges{display:flex;flex-wrap:wrap;gap:6px}.badges:empty{display:none}
 .bdg{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:#ffffff22}
@@ -163,6 +164,9 @@ const T={
  fr:{b_special:"Plat du jour",b_chef:"Choix du chef",b_popular:"Populaire",b_sold:"Épuisé",avail:"Disponible de {a} à {b}",choose:"Choisissez",req:"Obligatoire",multi:"Plusieurs choix",goes:"Ça se marie bien avec",svc:"Service",callW:"Appeler le serveur",bill:"Demander l'addition",wOk:"C'est noté ! Un serveur arrive à votre table.",bOk:"C'est noté ! On vous apporte l'addition.",already:"Votre demande est déjà en cours.",powered:"Propulsé par AR Menu",chipSp:"Du jour",ping_preparing:"Votre commande est en préparation 👨‍🍳",ping_ready:"Votre commande est prête !",ping_served:"Bon appétit !",ping_cancelled:"Votre commande a été annulée",tapclose:"Touchez pour voir votre commande",sOn:"Alertes sonores activées",sOff:"Alertes sonores désactivées",add:"Ajouter à la commande",added:"Dans votre commande",yours:"Votre commande",table:"Table",tablePh:"Numéro de table",note:"Note pour la cuisine",notePh:"Allergies, cuisson…",linePh:"Note pour ce plat (facultatif)",send:"Envoyer la commande",sending:"Envoi…",total:"Total",cempty:"Votre commande est vide. Ajoutez des plats depuis le menu.",keep:"Continuer",sent:"Commande envoyée !",num:"Numéro de commande",st_new:"Reçue",st_preparing:"En préparation",st_ready:"Prête",st_served:"Servie — bon appétit !",st_cancelled:"Annulée — demandez au personnel",again:"Nouvelle commande",pay:"Le paiement se fait à table ou au comptoir.",track:"Suivre ma commande",empty:"Aucun plat dans ce menu pour le moment.",scan:"Vrai scan 3D",sub:"Restaurant & Café · Table 7",s1:"Votre menu, sur votre table",s2:"Pointez la caméra vers la table. Chaque plat apparaît en taille réelle — glissez pour voir le suivant.",go:"Ouvrir la caméra",more:"Détails",less:"Moins",order:"Commander depuis la table — bientôt",all:"Tout",findXR:"Balayez lentement la table avec le téléphone…",tapXR:"Touchez la table pour servir le plat",swipe:"Glissez à gauche ou à droite pour d’autres plats",kcal:"kcal",loading:"Chargement des plats…",m1:"AR en direct · ancré sur votre table",m2:"Vue caméra · inclinez le téléphone",m3:"Aperçu · la caméra s’ouvre sur la version hébergée"},
  ar:{b_special:"طبق اليوم",b_chef:"اختيار الشيف",b_popular:"الأكثر طلبًا",b_sold:"نفد",avail:"متوفر من {a} إلى {b}",choose:"اختر",req:"إلزامي",multi:"اختيارات متعددة",goes:"يتناسب مع",svc:"الخدمة",callW:"نادِ النادل",bill:"اطلب الفاتورة",wOk:"تم! النادل في الطريق إلى طاولتك.",bOk:"تم! الفاتورة في الطريق إليك.",already:"طلبك قيد المعالجة.",powered:"بدعم من AR Menu",chipSp:"اليوم",ping_preparing:"طلبك قيد التحضير 👨‍🍳",ping_ready:"طلبك جاهز!",ping_served:"بالهناء والشفاء!",ping_cancelled:"تم إلغاء طلبك",tapclose:"المس لرؤية طلبك",sOn:"التنبيهات الصوتية مفعلة",sOff:"التنبيهات الصوتية متوقفة",add:"أضف إلى الطلب",added:"في طلبك",yours:"طلبك",table:"الطاولة",tablePh:"رقم الطاولة",note:"ملاحظة للمطبخ",notePh:"حساسية، درجة الطهي…",linePh:"ملاحظة لهذا الطبق (اختياري)",send:"أرسل الطلب",sending:"جارٍ الإرسال…",total:"المجموع",cempty:"طلبك فارغ. أضف أطباقًا من القائمة.",keep:"متابعة التصفح",sent:"تم إرسال الطلب!",num:"رقم الطلب",st_new:"تم الاستلام",st_preparing:"قيد التحضير",st_ready:"جاهز",st_served:"تم التقديم — بالهناء!",st_cancelled:"أُلغي — يرجى سؤال النادل",again:"طلب جديد",pay:"الدفع على الطاولة أو عند الصندوق.",track:"تتبع طلبي",empty:"لا توجد أطباق في هذه القائمة بعد.",scan:"مسح ثلاثي الأبعاد حقيقي",sub:"مطعم ومقهى · طاولة 7",s1:"قائمتك على طاولتك",s2:"وجّه الكاميرا نحو الطاولة. يظهر كل طبق بحجمه الحقيقي — اسحب لرؤية الطبق التالي.",go:"افتح الكاميرا",more:"التفاصيل",less:"أقل",order:"الطلب من الطاولة — قريبًا",all:"الكل",findXR:"حرّك هاتفك ببطء فوق الطاولة…",tapXR:"المس الطاولة لتقديم الطبق",swipe:"اسحب يمينًا أو يسارًا لأطباق أخرى",kcal:"سعرة",loading:"جارٍ تحميل الأطباق…",m1:"واقع معزز مباشر",m2:"عرض الكاميرا · أمِل هاتفك",m3:"معاينة · تُفتح الكاميرا في النسخة المستضافة"}
 };
+Object.assign(T.en,{rateQ:"How was your meal?",revPh:"A word for the team (optional)",revSend:"Send my review",revThanks:"Thank you for your review!",revGoogle:"Share it on Google too",revErr:"Couldn't send your review. Please try again."});
+Object.assign(T.fr,{rateQ:"Comment était votre repas ?",revPh:"Un mot pour l'équipe (facultatif)",revSend:"Envoyer mon avis",revThanks:"Merci pour votre avis !",revGoogle:"Le partager aussi sur Google",revErr:"Impossible d'envoyer votre avis. Réessayez."});
+Object.assign(T.ar,{rateQ:"كيف كانت وجبتك؟",revPh:"كلمة للفريق (اختياري)",revSend:"أرسل تقييمي",revThanks:"شكرًا على تقييمك!",revGoogle:"شاركه أيضًا على Google",revErr:"تعذّر إرسال تقييمك. حاول مرة أخرى."});
 let CATS=[],ITEMS=[],R=null;
 const sb=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 const Q=new URLSearchParams(location.search),SLUG=Q.get("r")||"",TABLE=Q.get("t")||"";
@@ -393,6 +397,19 @@ function updCart(){const n=[...cart.values()].reduce((a,b)=>a+b.qty,0);$("#cartN
 $("#add").onclick=()=>addDish(list()[idx]);
 $("#cartBtn").onclick=()=>{$("#cart").hidden=false;renderCart()};
 $("#cart").addEventListener("click",e=>{if(e.target.id==="cart")$("#cart").hidden=true});
+function revHTML(t){const v=sentOrder.review;
+  if(v?.done)return `<div class="rev"><h3>${esc(t.revThanks)}</h3><div class="stars">${[1,2,3,4,5].map(n=>`<span style="font-size:26px;color:${n<=v.rating?"#ffc83d":"#ffffff40"}">★</span>`).join("")}</div>${v.google?`<a class="go" href="${esc(v.google)}" target="_blank" rel="noopener">${esc(t.revGoogle)}</a>`:""}</div>`;
+  const r=v?.rating||0;
+  return `<div class="rev" id="rev"><h3>${esc(t.rateQ)}</h3><div class="stars">${[1,2,3,4,5].map(n=>`<button type="button" data-star="${n}" class="${n<=r?"on":""}" aria-label="${n}/5">★</button>`).join("")}</div>
+    <textarea id="revc" maxlength="600" placeholder="${esc(t.revPh)}">${esc(v?.comment||"")}</textarea><button class="go" id="revs" ${r?"":"disabled"}>${esc(t.revSend)}</button></div>`}
+function bindRev(t){const box=$("#rev");if(!box)return;
+  const save=()=>{try{sessionStorage.setItem("arm-order-"+SLUG,JSON.stringify(sentOrder))}catch{}};
+  box.querySelectorAll("[data-star]").forEach(b=>b.onclick=()=>{sentOrder.review={...sentOrder.review,rating:+b.dataset.star,comment:$("#revc").value};save();renderCart()});
+  $("#revc").oninput=()=>{sentOrder.review={...sentOrder.review,comment:$("#revc").value}};
+  $("#revs").onclick=async()=>{const v=sentOrder.review;if(!v?.rating)return;$("#revs").disabled=true;
+    const {data,error}=await sb.rpc("submit_review",{p_order:sentOrder.id,p_rating:v.rating,p_comment:($("#revc").value||"").trim()||null,p_lang:lang});
+    if(error){$("#revs").disabled=false;$("#revs").textContent=t.revErr;return}
+    sentOrder.review={...v,done:true,google:data?.google||null};save();renderCart()}}
 function renderCart(err=""){
   const t=T[lang],P=$("#cartP");
   if(sentOrder){
@@ -401,10 +418,12 @@ function renderCart(err=""){
       ${st==="cancelled"?"":`<div class="steps">${steps.map((_,i)=>`<i class="${i<k?"on":""}"></i>`).join("")}</div>`}
       <div style="text-align:center;font-size:18px;font-weight:600">${esc(t["st_"+st]||st)}</div>
       <div class="tot"><span>${esc(t.total)}</span><span>${esc(money(sentOrder.total))}</span></div><p style="margin:0;opacity:.75;font-size:14px;text-align:center">${esc(t.pay)}</p>
+      ${["ready","served"].includes(st)?revHTML(t):""}
       <button class="sound" id="sndt">${soundOn?"🔔":"🔕"} ${esc(soundOn?t.sOn:t.sOff)}</button>
       <button class="ghostb" id="keep">${esc(t.keep)}</button><button class="ghostb" id="again">${esc(t.again)}</button>`;
     $("#sndt").onclick=()=>{soundOn=!soundOn;try{localStorage.setItem("arm-sound",soundOn?"on":"off")}catch{};armAudio();if(soundOn)chime("preparing");renderCart()};
     $("#keep").onclick=()=>$("#cart").hidden=true;
+    bindRev(t);
     $("#again").onclick=()=>{sentOrder=null;clearInterval(poll);try{sessionStorage.removeItem("arm-order-"+SLUG)}catch{}renderCart();updCart()};
     return;
   }

@@ -46,6 +46,8 @@ async function guard(fn) { try { return await fn(); } catch (e) { console.error(
 const S = { session: null, me: null, plans: [] };
 const realSuper = () => S.me?.role === "super_admin";
 const isSuper = () => realSuper() && !S.preview;
+/* staff = works at a restaurant they don't own: sees Orders, Kitchen and Stock only */
+const isStaffAt = (r) => !isSuper() && !S.preview && r.owner_id !== S.me?.id && (S.staffOf || []).includes(r.id);
 
 /* ---------- boot ---------- */
 if (SUPABASE_URL.startsWith("__")) {
@@ -61,12 +63,15 @@ async function loadMe() {
   const { data } = await sb.from("profiles").select("*").eq("id", S.session.user.id).maybeSingle();
   S.me = data || { id: S.session.user.id, email: S.session.user.email, role: "owner" };
   S.plans = (await sb.from("plans").select("*").order("position")).data || [];
+  S.staffOf = ((await sb.from("restaurant_staff").select("restaurant_id").eq("user_id", S.me.id)).data || []).map((x) => x.restaurant_id);
   if (S.me.role === "super_admin") S.newLeads = (await sb.from("leads").select("id", { count: "exact", head: true }).eq("status", "new")).count || 0;
 }
 
 /* ---------- router ---------- */
 async function route() {
   closeModal();
+  document.body.classList.remove("kitchen-mode");
+  if (S.wake) { S.wake.release?.().catch(() => {}); S.wake = null; }
   if (S.chan) { sb.removeChannel(S.chan); S.chan = null; }
   if (/access_token=|type=(invite|recovery)/.test(location.hash)) { if (!S.session) return; history.replaceState(null, "", location.pathname + location.search + "#/"); }
   if (!S.session) return authView();
@@ -76,7 +81,8 @@ async function route() {
   const [a, b, c] = h.split("/");
   try {
     if (!a) return await restaurantsView();
-    if (a === "r" && b) return await restaurantView(b, c || "items");
+    if (a === "r" && b) return await restaurantView(b, c);
+    if (a === "kitchen" && b) return await kitchenView(b);
     if (a === "analytics" && isSuper()) return await analyticsView();
     if (a === "leads" && isSuper()) return await leadsView();
     if (a === "users" && isSuper()) return await usersView();
@@ -166,18 +172,18 @@ function setPasswordView(err = "") {
 /* ---------- restaurants list ---------- */
 async function restaurantsView() {
   let q = sb.from("restaurants").select("*, items(count), owner:profiles!restaurants_owner_id_fkey(email,full_name), sub:subscriptions(plan_id,status)").order("created_at");
-  if (S.preview) q = q.eq("id", S.preview.rid); else if (!isSuper()) q = q.eq("owner_id", S.me.id);
+  if (S.preview) q = q.eq("id", S.preview.rid); else if (!isSuper()) q = S.staffOf.length ? q.or(`owner_id.eq.${S.me.id},id.in.(${S.staffOf.join(",")})`) : q.eq("owner_id", S.me.id);
   const list = check(await q);
   app.innerHTML = shell(`
     <div class="head"><div><h1>${isSuper() ? "All restaurants" : "Your restaurants"}</h1><p>${list.length} restaurant${list.length === 1 ? "" : "s"}</p></div>
       <div class="row">${isSuper() && !list.some((r) => r.slug === "dar-zellige") ? `<button class="btn" id="demo">Import demo restaurant</button>` : ""}${isSuper() ? `<button class="btn primary" id="newr">+ New restaurant</button>` : `<a class="btn" href="../#quote" target="_blank" rel="noopener">Add another restaurant</a>`}</div></div>
     ${list.length ? `<div class="cards">${list.map((r) => `
-      <a class="card rcard" href="#/r/${r.id}">
+      <a class="card rcard" href="#/r/${r.id}${isStaffAt(r) ? "/" + (r.ordering_enabled ? "orders" : "stock") : ""}">
         <div class="top"><div class="swatch" style="background-color:${esc(r.brand_color)};${r.logo_path ? `background-image:url('${esc(modelUrl(r.logo_path))}')` : ""}">${r.logo_path ? "" : esc(r.name[0] || "?")}</div>
           <div><h3>${esc(r.name)}</h3><div class="muted" style="font-size:13px">${esc(r.city || "")} ${r.city ? "·" : ""} /${esc(r.slug)}</div></div></div>
         <div class="stat"><span>${r.items?.[0]?.count ?? 0} dishes</span><span>${r.languages.map((l) => l.toUpperCase()).join(" · ")}</span>
-          ${r.active ? `<span class="pill green">Live</span>` : `<span class="pill">Hidden</span>`}${r.ordering_enabled ? `<span class="pill gold">Orders on</span>` : ""}</div>
-        ${(() => { const sb_ = one(r.sub), pl = S.plans.find((x) => x.id === sb_?.plan_id); return `<div style="font-size:13px" class="row"><span class="pill ${pl ? "" : "red"}">${pl ? esc(pl.name) : "No plan"}</span>${sb_ ? `<span class="muted">${esc(sb_.status)}</span>` : ""}</div>`; })()}
+          ${isStaffAt(r) ? `<span class="pill">Team member</span>` : ""}${r.active ? `<span class="pill green">Live</span>` : `<span class="pill">Hidden</span>`}${r.ordering_enabled ? `<span class="pill gold">Orders on</span>` : ""}</div>
+        ${isStaffAt(r) ? "" : (() => { const sb_ = one(r.sub), pl = S.plans.find((x) => x.id === sb_?.plan_id); return `<div style="font-size:13px" class="row"><span class="pill ${pl ? "" : "red"}">${pl ? esc(pl.name) : "No plan"}</span>${sb_ ? `<span class="muted">${esc(sb_.status)}</span>` : ""}</div>`; })()}
         ${isSuper() && r.order_mode === "pos" && r.pos_provider ? `<div style="font-size:13px"><span class="pill red">POS request: ${esc(r.pos_provider)}</span></div>` : ""}
         ${isSuper() ? `<div class="muted" style="font-size:13px">Owner: ${esc(r.owner?.email || (r.owner_email ? r.owner_email + " (invited)" : "none"))}</div>` : ""}
       </a>`).join("")}</div>`
@@ -243,6 +249,7 @@ function restaurantForm(r = null, preset = {}) {
     ${Object.entries(LANGS).map(([k, v]) => `<div class="grid2" data-wl="${k}" ${r.languages.includes(k) ? "" : "hidden"}>
       <label class="field"><span>Title · ${v}</span><input type="text" name="wt_${k}" dir="${k === "ar" ? "rtl" : "ltr"}" value="${esc((r.welcome_title || {})[k] || "")}" placeholder="${esc({ fr: "Bienvenue chez ", en: "Welcome to ", ar: "مرحبًا بكم في " }[k] + (r.name || "…"))}"></label>
       <label class="field"><span>Text · ${v}</span><input type="text" name="wx_${k}" dir="${k === "ar" ? "rtl" : "ltr"}" value="${esc((r.welcome_text || {})[k] || "")}" placeholder="${esc({ fr: "Pointez la caméra vers la table…", en: "Point your camera at the table…", ar: "وجّه الكاميرا نحو الطاولة…" }[k])}"></label></div>`).join("")}
+    <label class="field"><span>Google review link (optional)</span><input type="url" name="google_review_url" value="${esc(r.google_review_url || "")}" placeholder="https://g.page/r/…/review"><small>Happy guests (4 or 5 stars) are invited to post their review on Google. In Google Business Profile: <b>Ask for reviews</b> → copy the link.</small></label>
     <label class="check"><input type="checkbox" name="active" ${r.active ? "checked" : ""}> Menu is live for customers</label>
     ${isSuper() ? (() => { const sub = one(r.sub) || {}; return `<div class="card" style="margin-top:14px;background:#fff8ef;display:grid;gap:4px">
       <h3>Plan & subscription</h3><small class="muted">The plan decides whether the menu has the order button.</small>
@@ -301,6 +308,7 @@ function restaurantForm(r = null, preset = {}) {
       currency: f.currency.value, default_lang: langs.includes(f.default_lang.value) ? f.default_lang.value : langs[0], languages: langs,
       welcome_title: Object.fromEntries(langs.map((l) => [l, f["wt_" + l].value.trim()]).filter(([, v]) => v)),
       welcome_text: Object.fromEntries(langs.map((l) => [l, f["wx_" + l].value.trim()]).filter(([, v]) => v)),
+      google_review_url: /^https:\/\/\S+$/.test(f.google_review_url.value.trim()) ? f.google_review_url.value.trim() : null,
       brand_color: f.brand_color.value, ...(edit ? {} : { tables_count: Math.max(1, Math.min(300, +f.tables_count.value || 10)) }), active: f.active.checked,
     };
     if (!row.name || !row.slug) { err.textContent = "Name and web address are required."; err.hidden = false; return; }
@@ -335,31 +343,41 @@ function restaurantForm(r = null, preset = {}) {
 async function restaurantView(id, tab) {
   const r = check(await sb.from("restaurants").select("*, owner:profiles!restaurants_owner_id_fkey(email,full_name), sub:subscriptions(*)").eq("id", id).maybeSingle());
   if (!r) { location.hash = "#/"; return; }
+  const staff = isStaffAt(r);
+  const allowed = staff ? [...(r.ordering_enabled ? ["orders"] : []), "stock"] : [...(r.ordering_enabled ? ["orders"] : []), "items", "categories", "qr", "reviews", "team", "stats"];
+  if (!allowed.includes(tab)) { location.hash = `#/r/${id}/${allowed[0] === "orders" && !staff ? "items" : allowed[0]}`; return; }
   const cats = check(await sb.from("categories").select("*").eq("restaurant_id", id).order("position"));
   const items = check(await sb.from("items").select("*").eq("restaurant_id", id).order("position"));
   const L = r.default_lang;
   const link = `${MENU_BASE}?r=${encodeURIComponent(r.slug)}`;
-  const tabs = [...(r.ordering_enabled ? [["orders", "Orders"]] : []), ["items", `Dishes (${items.length})`], ["categories", `Categories (${cats.length})`], ["qr", "Tables & QR codes"], ["stats", "Views"]];
+  const tabs = staff ? [...(r.ordering_enabled ? [["orders", "Orders"]] : []), ["stock", "Sold out"]]
+    : [...(r.ordering_enabled ? [["orders", "Orders"]] : []), ["items", `Dishes (${items.length})`], ["categories", `Categories (${cats.length})`], ["qr", "Tables & QR codes"], ["reviews", "Reviews"], ["team", "Team"], ["stats", "Views"]];
   let body = "";
   if (tab === "items") body = itemsTab(r, cats, items, L);
   else if (tab === "categories") body = catsTab(r, cats, items, L);
   else if (tab === "qr") body = `<div id="tablesBox"><p class="muted">Loading tables…</p></div>`;
   else if (tab === "orders" && r.ordering_enabled) body = `<div id="ordersBox"><p class="muted">Loading orders…</p></div>`;
+  else if (tab === "stock") body = stockTab(r, cats, items, L);
+  else if (tab === "reviews") body = `<div id="revBox"><p class="muted">Loading reviews…</p></div>`;
+  else if (tab === "team") body = `<div id="teamBox"><p class="muted">Loading team…</p></div>`;
   else { const since = new Date(Date.now() - 30 * 864e5).toISOString();
     const vis = (await sb.from("menu_visits").select("table_label,created_at").eq("restaurant_id", r.id).gte("created_at", since).limit(20000)).data || [];
     body = statsTab(r, items, L, vis); }
   app.innerHTML = shell(`
     <div class="crumb"><a href="#/">Restaurants</a> /</div>
     <div class="head"><div><h1>${esc(r.name)}</h1><p>${r.active ? `<span class="pill green">Live</span>` : `<span class="pill">Hidden</span>`} <a href="${esc(link)}" target="_blank" rel="noopener">${esc(link.replace(/^https?:\/\//, ""))}</a></p></div>
-      <div class="row">${isSuper() ? `<button class="btn" id="preview">Preview as owner</button>` : ""}<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">Open menu</a><button class="btn" id="editr">Restaurant settings</button></div></div>
+      <div class="row">${r.ordering_enabled ? `<a class="btn dark" href="#/kitchen/${r.id}">Kitchen screen</a>` : ""}${isSuper() ? `<button class="btn" id="preview">Preview as owner</button>` : ""}<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">Open menu</a>${staff ? "" : `<button class="btn" id="editr">Restaurant settings</button>`}</div></div>
     <nav class="tabs">${tabs.map(([k, v]) => `<a href="#/r/${id}/${k}" class="${tab === k ? "on" : ""}">${v}</a>`).join("")}</nav>
     ${body}`, "rest");
-  document.getElementById("editr").onclick = () => restaurantForm(r);
+  document.getElementById("editr")?.addEventListener("click", () => restaurantForm(r));
   document.getElementById("preview")?.addEventListener("click", () => { S.preview = { rid: r.id, name: r.name, owner: r.owner?.email || r.owner_email }; location.hash = "#/"; route(); });
   if (tab === "items") bindItems(r, cats, items);
   if (tab === "categories") bindCats(r, cats);
   if (tab === "qr") tablesView(r);
-  if (tab === "orders" && r.ordering_enabled) ordersView(r);
+  if (tab === "orders" && r.ordering_enabled) ordersView(r, staff);
+  if (tab === "stock") bindStock();
+  if (tab === "reviews") reviewsView(r);
+  if (tab === "team") teamView(r);
 }
 
 /* ---------- dishes ---------- */
@@ -821,7 +839,7 @@ function ding() {
       g.gain.setValueAtTime(0.0001, t + i * 0.18); g.gain.exponentialRampToValueAtTime(0.3, t + i * 0.18 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.18 + 0.35); o.start(t + i * 0.18); o.stop(t + i * 0.18 + 0.4); });
   } catch {}
 }
-async function ordersView(r) {
+async function ordersView(r, staff = false) {
   const box = document.getElementById("ordersBox");
   let filter = "active", orders = check(await sb.from("orders").select("*").eq("restaurant_id", r.id).order("created_at", { ascending: false }).limit(200));
   let reqs = check(await sb.from("service_requests").select("*").eq("restaurant_id", r.id).eq("status", "open").order("created_at"));
@@ -832,6 +850,7 @@ async function ordersView(r) {
       ${reqs.length ? `<div class="card" style="margin-bottom:16px;border-color:#e9a0a0;box-shadow:0 0 0 3px #f8e1de"><h3 style="margin-bottom:10px">Tables asking for you</h3><div class="row">${reqs.map((q) => `
         <div class="card" style="padding:10px 14px;display:flex;gap:12px;align-items:center"><div><b>${q.table_label ? "Table " + esc(q.table_label) : "No table"}</b><div class="muted" style="font-size:13px">${q.kind === "bill" ? "Asks for the bill" : "Calls a waiter"} · ${esc(ago(q.created_at))}</div></div><button class="btn small primary" data-req="${q.id}">Done</button></div>`).join("")}</div></div>` : ""}
       <div class="grid2" style="margin-bottom:16px">
+        ${staff ? `<div class="card"><h3 style="margin-bottom:8px">Alerts</h3><div class="row"><button class="btn small" id="notif">${"Notification" in window && Notification.permission === "granted" ? "Alerts on ✓" : "Turn on alerts"}</button><button class="btn small" id="testding">Test sound</button></div><small class="muted">Keep this page open: new orders and waiter calls ring and pop up.</small></div>` : `
         <div class="card"><div class="row"><h3>How orders reach you</h3></div>
           <label class="check"><input type="radio" name="mode" value="dashboard" ${r.order_mode !== "pos" ? "checked" : ""}> Notifications in this dashboard</label>
           <label class="check"><input type="radio" name="mode" value="pos" ${r.order_mode === "pos" ? "checked" : ""}> Send orders to my POS (cash register)</label>
@@ -843,7 +862,7 @@ async function ordersView(r) {
           </div>
           <div class="row" style="margin-top:12px"><button class="btn small" id="notif">${"Notification" in window && Notification.permission === "granted" ? "Alerts on ✓" : "Turn on alerts"}</button><button class="btn small" id="testding">Test sound</button></div>
           <small class="muted">Keep this page open on a tablet or the counter computer: new orders ring and pop up.</small>
-        </div>
+        </div>`}
         <div class="card"><h3 style="margin-bottom:8px">Today</h3>
           <div style="font:700 34px Fraunces,serif">${today.length} order${today.length === 1 ? "" : "s"}</div>
           <p class="muted">${esc(money(today.reduce((a, o) => a + +o.total, 0), r.currency))} · ${orders.filter((o) => o.status === "new").length} waiting</p></div>
@@ -871,7 +890,7 @@ async function ordersView(r) {
       r.order_mode = i.value; check(await sb.from("restaurants").update({ order_mode: i.value }).eq("id", r.id));
       box.querySelector("#posbox").hidden = i.value !== "pos"; toast(i.value === "pos" ? "Choose your POS and send the request." : "Orders arrive in this dashboard.");
     })));
-    box.querySelector("#posreq").onclick = () => guard(async () => {
+    if (box.querySelector("#posreq")) box.querySelector("#posreq").onclick = () => guard(async () => {
       const patch = { order_mode: "pos", pos_provider: box.querySelector("select[name=pos]").value, pos_note: box.querySelector("input[name=posnote]").value.trim() || null, pos_requested_at: new Date().toISOString() };
       check(await sb.from("restaurants").update(patch).eq("id", r.id)); Object.assign(r, patch); toast("Request sent. We'll get back to you."); render();
     });
@@ -908,6 +927,128 @@ async function ordersView(r) {
     .subscribe((st) => { const el = document.getElementById("live"); if (el) { el.textContent = st === "SUBSCRIBED" ? "● live" : "○ reconnecting…"; el.style.color = st === "SUBSCRIBED" ? "#1d6b47" : ""; } });
 }
 
+
+/* ---------- sold out (staff) ---------- */
+function stockTab(r, cats, items, L) {
+  if (!items.length) return `<div class="card empty"><h3>No dishes yet</h3></div>`;
+  const groups = [...cats.map((c) => [t(c.name, L), items.filter((i) => i.category_id === c.id)]), ["Other", items.filter((i) => !cats.some((c) => c.id === i.category_id))]].filter(([, l]) => l.length);
+  return `<p class="muted" style="margin-top:0">Tap a dish when it runs out. Guests see it as sold out and can't order it until you tap it again.</p>
+    ${groups.map(([name, l]) => `<h3 style="margin:18px 0 8px">${esc(name)}</h3><div class="cards">${l.map((i) => `
+      <button class="card stock ${i.sold_out ? "out" : ""}" data-so="${i.id}" data-v="${i.sold_out ? "" : "1"}"><b>${esc(t(i.name, L))}</b><span class="pill ${i.sold_out ? "red" : "green"}">${i.sold_out ? "Sold out" : "Available"}</span></button>`).join("")}</div>`).join("")}`;
+}
+function bindStock(root = app, after = route) {
+  root.querySelectorAll("[data-so]").forEach((b) => (b.onclick = () => guard(async () => {
+    b.disabled = true; check(await sb.rpc("set_sold_out", { p_item: b.dataset.so, p_value: !!b.dataset.v }));
+    toast(b.dataset.v ? "Marked sold out." : "Back in stock."); after();
+  })));
+}
+
+/* ---------- reviews ---------- */
+const stars = (n) => `<span class="starsv" aria-label="${n} out of 5">${"★".repeat(n)}<i>${"★".repeat(5 - n)}</i></span>`;
+async function reviewsView(r) {
+  const box = document.getElementById("revBox");
+  const list = check(await sb.from("reviews").select("*").eq("restaurant_id", r.id).order("created_at", { ascending: false }).limit(500));
+  const avg = list.length ? list.reduce((a, x) => a + x.rating, 0) / list.length : 0;
+  const dist = [5, 4, 3, 2, 1].map((n) => [n, list.filter((x) => x.rating === n).length]);
+  const max = Math.max(1, ...dist.map(([, c]) => c));
+  box.innerHTML = `
+    ${r.google_review_url ? "" : `<div class="card" style="margin-bottom:16px;background:#fff8ef"><b>Add your Google review link</b><p class="muted" style="margin:4px 0 10px">Guests who give 4 or 5 stars are then invited to post their review on Google, which helps you rank higher on Maps.</p><button class="btn small" id="revset">Add the link</button></div>`}
+    <div class="grid2" style="margin-bottom:16px">
+      <div class="card"><h3 style="margin-bottom:6px">Average rating</h3><div style="font:700 40px Fraunces,serif">${list.length ? avg.toFixed(1) : "–"}</div>${list.length ? stars(Math.round(avg)) : ""}<p class="muted">${list.length} review${list.length === 1 ? "" : "s"} from the AR menu</p></div>
+      <div class="card"><h3 style="margin-bottom:10px">Breakdown</h3>${dist.map(([n, c]) => `<div class="row" style="gap:10px;flex-wrap:nowrap;margin-bottom:6px"><span style="width:28px">${n}★</span><div class="rbar"><i style="width:${(c / max) * 100}%"></i></div><span class="muted" style="width:28px;text-align:right">${c}</span></div>`).join("")}</div>
+    </div>
+    ${list.length ? `<div class="cards">${list.map((x) => `<div class="card" style="display:grid;gap:6px">
+      <div class="row">${stars(x.rating)}<span class="spacer"></span>${x.table_label ? `<span class="pill">Table ${esc(x.table_label)}</span>` : ""}</div>
+      ${x.comment ? `<div>“${esc(x.comment)}”</div>` : `<div class="muted">No comment</div>`}
+      <div class="row"><small class="muted">${esc(ago(x.created_at))}${x.lang ? " · " + esc(x.lang.toUpperCase()) : ""}</small><span class="spacer"></span><button class="btn small" data-revdel="${x.id}">Delete</button></div></div>`).join("")}</div>`
+    : `<div class="card empty"><h3>No reviews yet</h3><p>After their order is ready, guests are asked to rate their meal right in the menu.</p></div>`}`;
+  document.getElementById("revset")?.addEventListener("click", () => restaurantForm(r));
+  box.querySelectorAll("[data-revdel]").forEach((b) => (b.onclick = () => confirmBox("Delete this review?", "It's removed from your list and your average.", "Delete", () => guard(async () => { check(await sb.from("reviews").delete().eq("id", b.dataset.revdel)); toast("Review deleted."); route(); }))));
+}
+
+/* ---------- team (staff accounts) ---------- */
+async function teamView(r) {
+  const box = document.getElementById("teamBox");
+  const list = check(await sb.from("restaurant_staff").select("*").eq("restaurant_id", r.id).order("created_at"));
+  const signup = new URL("./", location.href).href;
+  box.innerHTML = `<div class="grid2" style="align-items:start">
+    <form class="card" id="stf" novalidate><h3>Add a team member</h3>
+      <p class="muted" style="margin:4px 0 12px">Waiters and kitchen staff see only the orders, the kitchen screen and the sold-out list. They can't change your menu, prices or settings.</p>
+      <label class="field"><span>Name</span><input type="text" name="name" placeholder="e.g. Youssef, kitchen"></label>
+      <label class="field"><span>Email</span><input type="email" name="email" required placeholder="youssef@gmail.com" autocapitalize="none" spellcheck="false"></label>
+      <button class="btn primary">Add to team</button></form>
+    <div class="card"><h3 style="margin-bottom:10px">Team (${list.length})</h3>
+      ${list.length ? list.map((s) => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><div style="flex:1;min-width:160px"><b>${esc(s.name || s.email)}</b><div class="muted" style="font-size:13px">${esc(s.email)}</div></div>
+        <span class="pill ${s.user_id ? "green" : "gold"}">${s.user_id ? "Active" : "Invited"}</span><button class="btn small danger" data-sdel="${s.id}">Remove</button></div>`).join("")
+      : `<p class="muted">No one yet.</p>`}
+      <div style="background:#f6f3ee;border-radius:12px;padding:12px;margin-top:12px;font-size:14px"><b>How they join</b><br>Send them this link: <a href="${esc(signup)}" target="_blank" rel="noopener">${esc(signup.replace(/^https?:\/\//, ""))}</a>. They choose <b>Create your account</b> with the email you added here, confirm it, and your restaurant appears for them.</div>
+    </div></div>`;
+  const f = document.getElementById("stf");
+  f.onsubmit = (e) => { e.preventDefault(); guard(async () => {
+    const email = f.email.value.trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(email)) return toast("Enter a valid email.", true);
+    check(await sb.from("restaurant_staff").insert({ restaurant_id: r.id, email, name: f.name.value.trim() || null }));
+    toast("Added. Send them the sign-up link."); route();
+  }); };
+  box.querySelectorAll("[data-sdel]").forEach((b) => (b.onclick = () => confirmBox("Remove this person?", "They lose access to this restaurant right away.", "Remove", () => guard(async () => { check(await sb.from("restaurant_staff").delete().eq("id", b.dataset.sdel)); toast("Removed."); route(); }))));
+}
+
+/* ---------- kitchen screen ---------- */
+async function kitchenView(id) {
+  const r = check(await sb.from("restaurants").select("*").eq("id", id).maybeSingle());
+  if (!r || !r.ordering_enabled) { location.hash = r ? `#/r/${id}` : "#/"; return; }
+  const items = check(await sb.from("items").select("id,name,category_id,sold_out,position").eq("restaurant_id", id).order("position"));
+  const L = r.default_lang;
+  const since = new Date(Date.now() - 18 * 3600e3).toISOString();
+  const load = async () => ({
+    orders: (await sb.from("orders").select("*").eq("restaurant_id", id).in("status", ["new", "preparing", "ready"]).gte("created_at", since).order("created_at")).data,
+    reqs: (await sb.from("service_requests").select("*").eq("restaurant_id", id).eq("status", "open").order("created_at")).data,
+  });
+  let { orders, reqs } = await load(); orders ||= []; reqs ||= [];
+  let showStock = false;
+  document.body.classList.add("kitchen-mode");
+  const cols = [["new", "New"], ["preparing", "Preparing"], ["ready", "Ready"]];
+  const age = (d) => Math.floor((Date.now() - new Date(d)) / 60000);
+  const render = () => {
+    if (!location.hash.startsWith("#/kitchen/")) return;
+    app.innerHTML = `<div class="kds">
+      <header><a href="#/r/${id}/orders" class="kbtn">← Back</a><h1>${esc(r.name)} · Kitchen</h1><span class="spacer"></span>
+        <button class="kbtn" id="kstock">${showStock ? "Close" : "Sold out"}</button><button class="kbtn" id="ksnd">Test sound</button><button class="kbtn" id="kfs">Full screen</button><span class="kclock" id="kclock"></span></header>
+      ${reqs.length ? `<div class="kreqs">${reqs.map((q) => `<button data-kreq="${q.id}">${q.kind === "bill" ? "🧾 Bill" : "🙋 Waiter"} · ${q.table_label ? "Table " + esc(q.table_label) : "No table"} <small>${age(q.created_at)} min · tap when done</small></button>`).join("")}</div>` : ""}
+      ${showStock ? `<div class="kstock">${items.map((i) => `<button data-so="${i.id}" data-v="${i.sold_out ? "" : "1"}" class="${i.sold_out ? "out" : ""}">${esc(t(i.name, L))}<small>${i.sold_out ? "Sold out · tap to restore" : "Available"}</small></button>`).join("")}</div>` : `
+      <div class="kcols">${cols.map(([k, label]) => { const l = orders.filter((o) => o.status === k); return `<section class="kcol k-${k}"><h2>${label} <span>${l.length}</span></h2>
+        ${l.map((o) => `<article class="ktick ${age(o.created_at) >= 15 && k !== "ready" ? "late" : ""}" data-adv="${o.id}" data-to="${NEXT[k][0]}">
+          <div class="kh"><b>#${o.number}</b>${o.table_label ? `<span>Table ${esc(o.table_label)}</span>` : ""}<small>${age(o.created_at)} min</small></div>
+          <ul>${(o.items || []).map((ln) => `<li><b>${ln.qty}×</b> ${esc(ln.name)}${ln.options?.length ? `<em>${esc(ln.options.join(", "))}</em>` : ""}${ln.note ? `<em class="kn">${esc(ln.note)}</em>` : ""}</li>`).join("")}</ul>
+          ${o.note ? `<div class="kn">“${esc(o.note)}”</div>` : ""}
+          <div class="kgo">${esc(NEXT[k][1])} →</div></article>`).join("") || `<p class="kempty">Nothing here</p>`}</section>`; }).join("")}</div>`}
+    </div>`;
+    const tick = () => { const c = document.getElementById("kclock"); if (c) c.textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }; tick();
+    document.getElementById("kfs").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch?.(() => {});
+    document.getElementById("ksnd").onclick = ding;
+    document.getElementById("kstock").onclick = () => { showStock = !showStock; render(); };
+    app.querySelectorAll("[data-adv]").forEach((el) => (el.onclick = () => guard(async () => {
+      el.style.opacity = ".4"; const row = check(await sb.from("orders").update({ status: el.dataset.to }).eq("id", el.dataset.adv).select().single());
+      orders = orders.map((o) => (o.id === row.id ? row : o)).filter((o) => ["new", "preparing", "ready"].includes(o.status)); render();
+    })));
+    app.querySelectorAll("[data-kreq]").forEach((b) => (b.onclick = () => guard(async () => { check(await sb.from("service_requests").update({ status: "done", done_at: new Date().toISOString() }).eq("id", b.dataset.kreq)); reqs = reqs.filter((q) => q.id !== b.dataset.kreq); render(); })));
+    bindStock(app, async () => { const fresh = (await sb.from("items").select("id,name,category_id,sold_out,position").eq("restaurant_id", id).order("position")).data; if (fresh) items.splice(0, items.length, ...fresh); render(); });
+  };
+  render();
+  try { S.wake = await navigator.wakeLock?.request("screen"); } catch {}
+  const poll = setInterval(async () => {
+    if (!location.hash.startsWith(`#/kitchen/${id}`)) return clearInterval(poll);
+    const d = await load(); if (!d.orders) return;
+    const fresh = d.orders.filter((o) => !orders.some((x) => x.id === o.id));
+    const newReq = (d.reqs || []).filter((q) => !reqs.some((x) => x.id === q.id));
+    if (fresh.length || newReq.length) { ding(); fresh.forEach((o) => toast(`New order #${o.number}${o.table_label ? " · table " + o.table_label : ""}`)); }
+    orders = d.orders; reqs = d.reqs || []; render();
+  }, 5000);
+  document.addEventListener("visibilitychange", async function rewake() {
+    if (!location.hash.startsWith("#/kitchen/")) return document.removeEventListener("visibilitychange", rewake);
+    if (document.visibilityState === "visible") try { S.wake = await navigator.wakeLock?.request("screen"); } catch {}
+  });
+}
 
 /* ---------- quote requests (super admin) ---------- */
 const LST = { new: ["New", "red"], contacted: ["Contacted", "gold"], won: ["Won", "green"], lost: ["Lost", ""] };
