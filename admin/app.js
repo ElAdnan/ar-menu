@@ -93,7 +93,7 @@ function shell(content, active = "") {
     <div class="logo">AR Menu</div>
     ${nav.map(([href, label, k]) => `<a href="${href}" class="${active === k ? "on" : ""}">${label}</a>`).join("")}
     <div class="me"><span>${esc(S.preview ? `Preview · ${S.preview.owner || "owner"}` : S.me?.email || "")}${isSuper() ? " · super admin" : ""}</span><button data-act="logout">Sign out</button></div>
-  </nav><main class="main">${S.preview ? `<div class="card" style="background:#fff3d6;border-color:#f0c36b;margin-bottom:18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><b>Owner preview</b><span class="muted" style="flex:1;min-width:200px">You see ${esc(S.preview.name)} exactly as its owner does. Changes you make here are real.</span><button class="btn small dark" data-act="endpreview">Exit preview</button></div>` : ""}${content}</main></div>`;
+  </nav><main class="main">${S.preview ? `<div class="card noprint" style="background:#fff3d6;border-color:#f0c36b;margin-bottom:18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><b>Owner preview</b><span class="muted" style="flex:1;min-width:200px">You see ${esc(S.preview.name)} exactly as its owner does. Changes you make here are real.</span><button class="btn small dark" data-act="endpreview">Exit preview</button></div>` : ""}${content}</main></div>`;
 }
 
 app.addEventListener("click", (e) => { if (e.target.closest("[data-act=logout]")) sb.auth.signOut(); if (e.target.closest("[data-act=endpreview]")) { const id = S.preview.rid; S.preview = null; location.hash = `#/r/${id}`; route(); } });
@@ -192,6 +192,7 @@ async function importDemo(btn) {
   btn.disabled = true; btn.textContent = "Importing…";
   await guard(async () => {
     const r = check(await sb.from("restaurants").insert({ name: "Dar Zellige", slug: "dar-zellige", city: "Casablanca", tagline: "Restaurant & Café", owner_id: S.me.id, tables_count: 10 }).select().single());
+    check(await sb.from("restaurant_tables").insert([...Array(10)].map((_, i) => ({ restaurant_id: r.id, label: String(i + 1), position: i + 1 }))));
     const [pz, su] = (check(await sb.from("categories").insert([
       { restaurant_id: r.id, name: { fr: "Pizzas", en: "Pizza", ar: "بيتزا" }, position: 0 },
       { restaurant_id: r.id, name: { fr: "Sushis", en: "Sushi", ar: "سوشي" }, position: 1 }]).select()) || []).sort((x, y) => x.position - y.position);
@@ -231,7 +232,7 @@ function restaurantForm(r = null, preset = {}) {
     <div class="grid3">
       <label class="field"><span>Currency</span><select name="currency">${["MAD", "EUR", "USD", "GBP", "AED", "SAR"].map((c) => `<option ${c === r.currency ? "selected" : ""}>${c}</option>`).join("")}</select></label>
       <label class="field"><span>Default language</span><select name="default_lang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}" ${k === r.default_lang ? "selected" : ""}>${v}</option>`).join("")}</select></label>
-      <label class="field"><span>Tables (for QR codes)</span><input type="number" name="tables_count" min="1" max="300" value="${r.tables_count}"></label>
+      ${edit ? `<div class="field"><span>Tables</span><small style="margin-top:8px">Add, rename and print tables in the <b>Tables & QR codes</b> tab.</small></div>` : `<label class="field"><span>Tables to create</span><input type="number" name="tables_count" min="1" max="300" value="${r.tables_count}"><small>Numbered 1, 2, 3… You can rename them later.</small></label>`}
     </div>
     <div class="field"><span>Menu languages</span><div class="row">${Object.entries(LANGS).map(([k, v]) => `<label class="check"><input type="checkbox" name="lang" value="${k}" ${r.languages.includes(k) ? "checked" : ""}>${v}${k === "ar" ? " (right-to-left)" : ""}</label>`).join("")}</div></div>
     <div class="row">
@@ -300,7 +301,7 @@ function restaurantForm(r = null, preset = {}) {
       currency: f.currency.value, default_lang: langs.includes(f.default_lang.value) ? f.default_lang.value : langs[0], languages: langs,
       welcome_title: Object.fromEntries(langs.map((l) => [l, f["wt_" + l].value.trim()]).filter(([, v]) => v)),
       welcome_text: Object.fromEntries(langs.map((l) => [l, f["wx_" + l].value.trim()]).filter(([, v]) => v)),
-      brand_color: f.brand_color.value, tables_count: Math.max(1, Math.min(300, +f.tables_count.value || 10)), active: f.active.checked,
+      brand_color: f.brand_color.value, ...(edit ? {} : { tables_count: Math.max(1, Math.min(300, +f.tables_count.value || 10)) }), active: f.active.checked,
     };
     if (!row.name || !row.slug) { err.textContent = "Name and web address are required."; err.hidden = false; return; }
     if (!langs.length) { err.textContent = "Choose at least one menu language."; err.hidden = false; return; }
@@ -315,6 +316,7 @@ function restaurantForm(r = null, preset = {}) {
       if (edit) saved = check(await sb.from("restaurants").update(row).eq("id", r.id).select().single());
       else saved = check(await sb.from("restaurants").insert(row).select().single());
       if (isSuper()) check(await sb.from("subscriptions").upsert({ restaurant_id: saved.id, ...f._sub() }));
+      if (!edit) check(await sb.from("restaurant_tables").insert([...Array(saved.tables_count)].map((_, i) => ({ restaurant_id: saved.id, label: String(i + 1), position: i + 1 }))));
       const logo = f.logo.files[0];
       if (logo) {
         const path = `${saved.id}/logo-${Date.now()}.${logo.name.split(".").pop().toLowerCase()}`;
@@ -337,11 +339,11 @@ async function restaurantView(id, tab) {
   const items = check(await sb.from("items").select("*").eq("restaurant_id", id).order("position"));
   const L = r.default_lang;
   const link = `${MENU_BASE}?r=${encodeURIComponent(r.slug)}`;
-  const tabs = [...(r.ordering_enabled ? [["orders", "Orders"]] : []), ["items", `Dishes (${items.length})`], ["categories", `Categories (${cats.length})`], ["qr", "QR codes"], ["stats", "Views"]];
+  const tabs = [...(r.ordering_enabled ? [["orders", "Orders"]] : []), ["items", `Dishes (${items.length})`], ["categories", `Categories (${cats.length})`], ["qr", "Tables & QR codes"], ["stats", "Views"]];
   let body = "";
   if (tab === "items") body = itemsTab(r, cats, items, L);
   else if (tab === "categories") body = catsTab(r, cats, items, L);
-  else if (tab === "qr") body = `<div class="row noprint" style="margin-bottom:14px"><p class="muted" style="margin:0">One QR code per table. Print this page, or tap a code to download it.</p><span class="spacer"></span><button class="btn dark" onclick="print()">Print all</button></div><div class="qrs" id="qrs"></div>`;
+  else if (tab === "qr") body = `<div id="tablesBox"><p class="muted">Loading tables…</p></div>`;
   else if (tab === "orders" && r.ordering_enabled) body = `<div id="ordersBox"><p class="muted">Loading orders…</p></div>`;
   else { const since = new Date(Date.now() - 30 * 864e5).toISOString();
     const vis = (await sb.from("menu_visits").select("table_label,created_at").eq("restaurant_id", r.id).gte("created_at", since).limit(20000)).data || [];
@@ -356,7 +358,7 @@ async function restaurantView(id, tab) {
   document.getElementById("preview")?.addEventListener("click", () => { S.preview = { rid: r.id, name: r.name, owner: r.owner?.email || r.owner_email }; location.hash = "#/"; route(); });
   if (tab === "items") bindItems(r, cats, items);
   if (tab === "categories") bindCats(r, cats);
-  if (tab === "qr") renderQRs(r);
+  if (tab === "qr") tablesView(r);
   if (tab === "orders" && r.ordering_enabled) ordersView(r);
 }
 
@@ -518,15 +520,80 @@ function bindCats(r, cats) {
 }
 
 /* ---------- QR codes ---------- */
-async function renderQRs(r) {
-  const box = document.getElementById("qrs");
-  const cards = [];
-  for (let n = 1; n <= r.tables_count; n++) {
-    const url = `${MENU_BASE}?r=${encodeURIComponent(r.slug)}&t=${n}`;
-    const data = await QRCode.toDataURL(url, { margin: 1, width: 600, color: { dark: "#1a100a", light: "#ffffff" } });
-    cards.push(`<a class="card qr" href="${data}" download="${esc(r.slug)}-table-${n}.png" title="Download"><img src="${data}" alt="QR code for table ${n}"><b>Table ${n}</b><span class="muted" style="font-size:12px">${esc(r.name)}</span></a>`);
-  }
-  box.innerHTML = cards.join("");
+const SCAN_TXT = { fr: "Scannez pour voir le menu en 3D", en: "Scan to see the menu in 3D", ar: "امسح لرؤية القائمة بالأبعاد الثلاثة" };
+async function tablesView(r) {
+  const box = document.getElementById("tablesBox");
+  let tables = check(await sb.from("restaurant_tables").select("*").eq("restaurant_id", r.id).order("position").order("created_at"));
+  const urlFor = (label) => `${MENU_BASE}?r=${encodeURIComponent(r.slug)}${label ? `&t=${encodeURIComponent(label)}` : ""}`;
+  const qr = (label) => QRCode.toDataURL(urlFor(label), { margin: 1, width: 600, errorCorrectionLevel: "M", color: { dark: "#1a100a", light: "#ffffff" } });
+  const logo = r.logo_path ? modelUrl(r.logo_path) : "";
+  const nextNum = () => Math.max(0, ...tables.map((t) => (/^\d+$/.test(t.label) ? +t.label : 0))) + 1;
+  const scanLine = r.languages.map((l) => SCAN_TXT[l]).filter(Boolean);
+  const render = async () => {
+    const cards = await Promise.all([...tables.map((t) => ({ t, label: t.label })), { t: null, label: "" }].map(async ({ t, label }) => `
+      <div class="tcard" style="--brand:${esc(r.brand_color)}">
+        <div class="tc-head">${logo ? `<img src="${esc(logo)}" alt="" class="tc-logo">` : `<span class="tc-logo tc-ini">${esc(r.name[0] || "")}</span>`}<b>${esc(r.name)}</b></div>
+        <img class="tc-qr" src="${await qr(label)}" alt="QR code ${label ? "for table " + esc(label) : "for the menu"}">
+        <div class="tc-table">${label ? `Table <span>${esc(label)}</span>` : `Menu`}</div>
+        <div class="tc-scan">${scanLine.map((x, i) => `<span ${r.languages[i] === "ar" ? 'dir="rtl"' : ""}>${esc(x)}</span>`).join("")}</div>
+        <div class="tc-acts noprint">
+          <button class="btn small" data-dl="${esc(label)}">Download</button>
+          ${t ? `<button class="btn small" data-ren="${t.id}">Rename</button><button class="btn small danger" data-del="${t.id}" aria-label="Delete table ${esc(label)}">Delete</button>` : `<span class="muted" style="font-size:12px">General QR, no table (window, flyers…)</span>`}
+        </div>
+      </div>`));
+    box.innerHTML = `
+      <div class="card noprint" style="margin-bottom:16px;display:grid;gap:12px">
+        <div class="row" style="align-items:flex-end">
+          <form id="addOne" class="row" style="flex:1;min-width:260px;align-items:flex-end" novalidate><label class="field" style="margin:0;flex:1"><span>New table</span><input type="text" name="label" maxlength="20" placeholder="${nextNum()}  ·  or Terrasse 3, Bar, VIP…"></label><button class="btn primary">+ Add table</button></form>
+          <form id="addMany" class="row" style="align-items:flex-end" novalidate><label class="field" style="margin:0;width:90px"><span>How many</span><input type="number" name="n" min="1" max="100" value="5"></label><label class="field" style="margin:0;width:140px"><span>Name prefix</span><input type="text" name="prefix" maxlength="12" placeholder="none"></label><button class="btn">Add several</button></form>
+        </div>
+        <div class="row"><span class="muted">${tables.length} table${tables.length === 1 ? "" : "s"} · each card has its own QR code; orders and scans show the table name.</span><span class="spacer"></span><button class="btn dark" id="printAll">Print table cards</button></div>
+      </div>
+      <div class="tcards">${cards.join("")}</div>`;
+    box.querySelector("#addOne").onsubmit = (e) => { e.preventDefault(); const v = e.target.label.value.trim() || String(nextNum()); add([v]); };
+    box.querySelector("#addMany").onsubmit = (e) => { e.preventDefault(); const n = Math.max(1, Math.min(100, +e.target.n.value || 1)), pre = e.target.prefix.value.trim();
+      const start = pre ? Math.max(0, ...tables.map((t) => (t.label.startsWith(pre + " ") && /^\d+$/.test(t.label.slice(pre.length + 1)) ? +t.label.slice(pre.length + 1) : 0))) + 1 : nextNum();
+      add([...Array(n)].map((_, i) => (pre ? `${pre} ${start + i}` : String(start + i)))); };
+    box.querySelector("#printAll").onclick = () => print();
+    box.querySelectorAll("[data-dl]").forEach((b) => (b.onclick = () => downloadCard(b.dataset.dl)));
+    box.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { const t = tables.find((x) => x.id === b.dataset.del);
+      confirmBox(`Delete table ${t.label}?`, "Its printed QR code still opens the menu, but orders from it will show no table name you recognise. Reprint or remove the card.", "Delete table", () => guard(async () => {
+        check(await sb.from("restaurant_tables").delete().eq("id", t.id)); tables = tables.filter((x) => x.id !== t.id); toast("Table deleted."); render(); })); }));
+    box.querySelectorAll("[data-ren]").forEach((b) => (b.onclick = () => { const t = tables.find((x) => x.id === b.dataset.ren);
+      openModal(`<form id="renf"><div class="bar"><h2>Rename table</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
+        <label class="field"><span>Table name</span><input type="text" name="label" maxlength="20" value="${esc(t.label)}"></label>
+        <p class="muted" style="font-size:14px">The QR code changes with the name, so print the new card afterwards.</p>
+        <div class="foot"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save</button></div></form>`);
+      document.getElementById("renf").onsubmit = (e) => { e.preventDefault(); const v = e.target.label.value.trim(); if (!v) return;
+        guard(async () => { const res = await sb.from("restaurant_tables").update({ label: v }).eq("id", t.id);
+          if (res.error) return toast(/duplicate|unique/i.test(res.error.message) ? `There is already a table called “${v}”.` : friendly(res.error), true);
+          t.label = v; closeModal(); toast("Table renamed."); render(); }); };
+    }));
+  };
+  const add = (labels) => guard(async () => {
+    const clean = [...new Set(labels.map((x) => x.trim()).filter(Boolean))];
+    const dup = clean.filter((x) => tables.some((t) => t.label.toLowerCase() === x.toLowerCase()));
+    if (dup.length) return toast(`Already exists: ${dup.slice(0, 3).join(", ")}${dup.length > 3 ? "…" : ""}`, true);
+    if (clean.some((x) => x.length > 20)) return toast("Table names can be 20 characters at most.", true);
+    const pos = Math.max(0, ...tables.map((t) => t.position));
+    const rows = check(await sb.from("restaurant_tables").insert(clean.map((label, i) => ({ restaurant_id: r.id, label, position: pos + i + 1 }))).select());
+    tables = [...tables, ...rows]; toast(rows.length === 1 ? `Table ${rows[0].label} added.` : `${rows.length} tables added.`); render();
+  });
+  /* a ready-to-print PNG card (QR + name + table), for printing elsewhere */
+  const downloadCard = async (label) => guard(async () => {
+    const W = 1000, H = 1400, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.fillStyle = r.brand_color; g.fillRect(0, 0, W, 170);
+    const loadImg = (src) => new Promise((ok) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+    let x = 60; const lg = logo ? await loadImg(logo) : null;
+    if (lg) { const s = 110, k = Math.min(s / lg.width, s / lg.height); g.fillStyle = "#fff"; g.beginPath(); g.roundRect(55, 30, 120, 110, 22); g.fill(); g.drawImage(lg, 60 + (s - lg.width * k) / 2, 30 + (110 - lg.height * k) / 2, lg.width * k, lg.height * k); x = 200; }
+    g.fillStyle = "#fff"; g.font = "700 56px Fraunces, Georgia, serif"; g.textBaseline = "middle"; g.fillText(r.name, x, 88, W - x - 50);
+    const q = await loadImg(await qr(label)); g.drawImage(q, 170, 250, 660, 660);
+    g.fillStyle = "#1a100a"; g.textAlign = "center"; g.font = "700 96px Fraunces, Georgia, serif"; g.fillText(label ? `Table ${label}` : "Menu", W / 2, 1010, W - 80);
+    g.fillStyle = "#6e5e52"; g.font = "500 36px Outfit, system-ui, sans-serif"; scanLine.forEach((t, i) => { g.direction = r.languages[i] === "ar" ? "rtl" : "ltr"; g.fillText(t, W / 2, 1120 + i * 56, W - 80); });
+    let url; try { url = c.toDataURL("image/png"); } catch { url = await qr(label); }
+    const a = document.createElement("a"); a.href = url; a.download = `${r.slug}-${label ? "table-" + slugify(label) : "menu"}.png`; document.body.appendChild(a); a.click(); a.remove();
+  });
+  render();
 }
 
 /* ---------- stats ---------- */
