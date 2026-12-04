@@ -93,18 +93,20 @@ create policy wa_admin on public.wa_config for select using (public.is_super_adm
 -- the access token lives in Supabase Vault (encrypted); nothing ever returns it
 create or replace function public.wa_send(p_to text, p_tpl text, p_params text[]) returns bigint
 language plpgsql security definer set search_path = public as $$
-declare cfg public.wa_config; tok text; num text := regexp_replace(coalesce(p_to,''), '\D', '', 'g');
+declare cfg public.wa_config; tok text; num text := regexp_replace(coalesce(p_to,''), '\D', '', 'g'); params jsonb; msg jsonb;
 begin
   select * into cfg from public.wa_config where id = 1;
   select decrypted_secret into tok from vault.decrypted_secrets where name = 'whatsapp_token' limit 1;
   if cfg.phone_id is null or tok is null or num = '' or p_tpl is null then return null; end if;
+  select coalesce(jsonb_agg(jsonb_build_object('type', 'text', 'text', left(regexp_replace(coalesce(p, '-'), '\s+', ' ', 'g'), 900))), '[]'::jsonb)
+    into params from unnest(p_params) p;
+  msg := jsonb_build_object('messaging_product', 'whatsapp', 'to', num, 'type', 'template',
+    'template', jsonb_build_object('name', p_tpl, 'language', jsonb_build_object('code', cfg.tpl_lang),
+      'components', jsonb_build_array(jsonb_build_object('type', 'body', 'parameters', params))));
   return net.http_post(
     url := 'https://graph.facebook.com/v21.0/' || cfg.phone_id || '/messages',
-    headers := jsonb_build_object('Authorization', 'Bearer ' || tok, 'Content-Type', 'application/json'),
-    body := jsonb_build_object('messaging_product', 'whatsapp', 'to', num, 'type', 'template',
-      'template', jsonb_build_object('name', p_tpl, 'language', jsonb_build_object('code', cfg.tpl_lang),
-        'components', jsonb_build_array(jsonb_build_object('type', 'body', 'parameters',
-          (select coalesce(jsonb_agg(jsonb_build_object('type', 'text', 'text', left(regexp_replace(coalesce(p, '-'), '\s+', ' ', 'g'), 900))), '[]'::jsonb) from unnest(p_params) p)))))));
+    body := msg,
+    headers := jsonb_build_object('Authorization', 'Bearer ' || tok, 'Content-Type', 'application/json'));
 end $$;
 revoke execute on function public.wa_send(text, text, text[]) from anon, authenticated, public;
 
