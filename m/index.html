@@ -79,6 +79,24 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .obanner small{display:block;font-weight:400;opacity:.9;font-size:13px}
 @keyframes drop{from{transform:translate(-50%,-140%)}}
 .sound{display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;opacity:.85;min-height:40px}
+.badges{display:flex;flex-wrap:wrap;gap:6px}.badges:empty{display:none}
+.bdg{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:#ffffff22}
+.bdg.sp{background:#f5b301;color:#2a1a12}.bdg.ch{background:#fff;color:#2a1a12}.bdg.po{background:#ff7a2f;color:#fff}.bdg.so{background:#c0392b;color:#fff}.bdg.sc{background:var(--accent);color:#fff}
+.add[disabled]{background:#ffffff1a;color:#fff9;cursor:not-allowed}
+.ogrp{display:grid;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}
+.ogrp h3{font:600 16px Outfit,sans-serif;display:flex;gap:8px;align-items:center}.ogrp h3 small{font-weight:500;font-size:12px;opacity:.75}
+.ochoice{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;min-height:46px;cursor:pointer}
+.ochoice input{width:20px;height:20px;accent-color:var(--accent)}.ochoice span{flex:1}.ochoice em{font-style:normal;opacity:.8;white-space:nowrap}
+.ochoice:has(input:checked){border-color:var(--accent);background:#ffffff10}
+.oqty{display:flex;align-items:center;justify-content:center;gap:14px;margin:6px 0}.oqty button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);font-size:20px}.oqty span{font-size:20px;font-weight:700;min-width:28px;text-align:center}
+.pairs{display:grid;gap:8px}.pairs h3{font:600 15px Outfit,sans-serif;opacity:.85}
+.pair{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px dashed var(--line);border-radius:12px;min-height:46px;text-align:start}.pair span{flex:1}.pair b{color:var(--accent)}
+.lopts{font-size:13px;opacity:.75}
+.svcb{height:58px;border-radius:16px;border:1px solid var(--line);font-size:17px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:10px}
+.svcb svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.svcok{background:#2f9e6b33;border:1px solid #2f9e6b;border-radius:12px;padding:12px;text-align:center}
+.powered{font-size:12px;opacity:.6;text-decoration:none;color:inherit;text-align:center;display:block;margin-top:4px}
+.splash .powered{position:absolute;bottom:max(16px,env(safe-area-inset-bottom))}
 .bignum{font:700 54px Fraunces,serif;line-height:1;text-align:center}
 .splash{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:16px;padding:30px;background:radial-gradient(circle at 50% 30%,#4a2e1f,#120b07 75%)}
 .splash.gone{display:none}
@@ -105,12 +123,13 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   <div class="mid"><div class="hint glass" id="hint"></div></div>
   <div class="tools">
     <button class="glass cartfab" id="cartBtn" aria-label="Order" hidden><svg viewBox="0 0 24 24"><path d="M6 7h12l-1 13H7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg><b id="cartN">0</b></button>
+    <button class="glass" id="svcBtn" aria-label="Service" hidden><svg viewBox="0 0 24 24"><path d="M4 17h16M6 17a6 6 0 0 1 12 0"/><path d="M12 8V6M10 6h4"/><path d="M3 20h18"/></svg></button>
     <button class="glass" id="recenter" aria-label="Recenter"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
     <button class="glass" id="spin" aria-label="Rotate dish"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/></svg></button>
     <button class="glass" id="quick" aria-label="View in your space" hidden><svg viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg></button>
   </div>
   <div class="card glass" id="card">
-    <span class="scan" id="scan" hidden></span><div class="row"><h2 id="name"></h2><span class="price" id="price"></span></div>
+    <span class="scan" id="scan" hidden></span><div class="badges" id="badges"></div><div class="row"><h2 id="name"></h2><span class="price" id="price"></span></div>
     <p id="desc"></p>
     <div class="more"><div class="facts" id="facts"></div><button class="order" disabled id="order"></button></div>
     <button class="add" id="add" hidden></button>
@@ -119,6 +138,8 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   </div>
   <button class="obanner" id="obanner" hidden></button>
   <div class="sheet" id="cart" hidden><div class="panel" id="cartP"></div></div>
+  <div class="sheet" id="optS" hidden><div class="panel" id="optP"></div></div>
+  <div class="sheet" id="svcS" hidden><div class="panel" id="svcP"></div></div>
 </div>
 <div class="mode" id="mode"></div>
 
@@ -127,6 +148,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   <h2 id="sTitle"></h2><p id="sText"></p>
   <button class="cta" id="start"></button>
   <div class="load" id="load"></div>
+  <a class="powered" id="powered" href="../" target="_blank" rel="noopener">Propulsé par AR Menu</a>
 </div>
 
 <script type="module">
@@ -137,16 +159,16 @@ import {SUPABASE_URL,SUPABASE_ANON_KEY} from '../config.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 {
 const T={
- en:{ping_preparing:"Your order is being prepared 👨‍🍳",ping_ready:"Your order is ready!",ping_served:"Enjoy your meal!",ping_cancelled:"Your order was cancelled",tapclose:"Tap to see your order",sOn:"Sound alerts on",sOff:"Sound alerts off",add:"Add to order",added:"In your order",yours:"Your order",table:"Table",tablePh:"Table number",note:"Note for the kitchen",notePh:"Allergies, cooking…",linePh:"Note for this dish (optional)",send:"Send order",sending:"Sending…",total:"Total",cempty:"Your order is empty. Add dishes from the menu.",keep:"Keep browsing",sent:"Order sent!",num:"Order number",st_new:"Received",st_preparing:"Being prepared",st_ready:"Ready",st_served:"Served — enjoy!",st_cancelled:"Cancelled — please ask the staff",again:"New order",pay:"You pay at the table or at the counter.",track:"Follow my order",empty:"No dishes in this menu yet.",scan:"Real 3D scan",sub:"Restaurant & Café · Table 7",s1:"Your menu, on your table",s2:"Point your camera at the table. Each dish appears life-size — swipe to see the next one.",go:"Open the camera",more:"Details",less:"Less",order:"Order from the table — coming soon",all:"All",findXR:"Move your phone slowly over the table…",tapXR:"Tap the table to serve the dish",swipe:"Swipe left or right for more dishes",kcal:"kcal",loading:"Loading dishes…",m1:"Live AR · tracked on your table",m2:"Camera view · tilt your phone to look around",m3:"Preview · camera opens on the hosted version"},
- fr:{ping_preparing:"Votre commande est en préparation 👨‍🍳",ping_ready:"Votre commande est prête !",ping_served:"Bon appétit !",ping_cancelled:"Votre commande a été annulée",tapclose:"Touchez pour voir votre commande",sOn:"Alertes sonores activées",sOff:"Alertes sonores désactivées",add:"Ajouter à la commande",added:"Dans votre commande",yours:"Votre commande",table:"Table",tablePh:"Numéro de table",note:"Note pour la cuisine",notePh:"Allergies, cuisson…",linePh:"Note pour ce plat (facultatif)",send:"Envoyer la commande",sending:"Envoi…",total:"Total",cempty:"Votre commande est vide. Ajoutez des plats depuis le menu.",keep:"Continuer",sent:"Commande envoyée !",num:"Numéro de commande",st_new:"Reçue",st_preparing:"En préparation",st_ready:"Prête",st_served:"Servie — bon appétit !",st_cancelled:"Annulée — demandez au personnel",again:"Nouvelle commande",pay:"Le paiement se fait à table ou au comptoir.",track:"Suivre ma commande",empty:"Aucun plat dans ce menu pour le moment.",scan:"Vrai scan 3D",sub:"Restaurant & Café · Table 7",s1:"Votre menu, sur votre table",s2:"Pointez la caméra vers la table. Chaque plat apparaît en taille réelle — glissez pour voir le suivant.",go:"Ouvrir la caméra",more:"Détails",less:"Moins",order:"Commander depuis la table — bientôt",all:"Tout",findXR:"Balayez lentement la table avec le téléphone…",tapXR:"Touchez la table pour servir le plat",swipe:"Glissez à gauche ou à droite pour d’autres plats",kcal:"kcal",loading:"Chargement des plats…",m1:"AR en direct · ancré sur votre table",m2:"Vue caméra · inclinez le téléphone",m3:"Aperçu · la caméra s’ouvre sur la version hébergée"},
- ar:{ping_preparing:"طلبك قيد التحضير 👨‍🍳",ping_ready:"طلبك جاهز!",ping_served:"بالهناء والشفاء!",ping_cancelled:"تم إلغاء طلبك",tapclose:"المس لرؤية طلبك",sOn:"التنبيهات الصوتية مفعلة",sOff:"التنبيهات الصوتية متوقفة",add:"أضف إلى الطلب",added:"في طلبك",yours:"طلبك",table:"الطاولة",tablePh:"رقم الطاولة",note:"ملاحظة للمطبخ",notePh:"حساسية، درجة الطهي…",linePh:"ملاحظة لهذا الطبق (اختياري)",send:"أرسل الطلب",sending:"جارٍ الإرسال…",total:"المجموع",cempty:"طلبك فارغ. أضف أطباقًا من القائمة.",keep:"متابعة التصفح",sent:"تم إرسال الطلب!",num:"رقم الطلب",st_new:"تم الاستلام",st_preparing:"قيد التحضير",st_ready:"جاهز",st_served:"تم التقديم — بالهناء!",st_cancelled:"أُلغي — يرجى سؤال النادل",again:"طلب جديد",pay:"الدفع على الطاولة أو عند الصندوق.",track:"تتبع طلبي",empty:"لا توجد أطباق في هذه القائمة بعد.",scan:"مسح ثلاثي الأبعاد حقيقي",sub:"مطعم ومقهى · طاولة 7",s1:"قائمتك على طاولتك",s2:"وجّه الكاميرا نحو الطاولة. يظهر كل طبق بحجمه الحقيقي — اسحب لرؤية الطبق التالي.",go:"افتح الكاميرا",more:"التفاصيل",less:"أقل",order:"الطلب من الطاولة — قريبًا",all:"الكل",findXR:"حرّك هاتفك ببطء فوق الطاولة…",tapXR:"المس الطاولة لتقديم الطبق",swipe:"اسحب يمينًا أو يسارًا لأطباق أخرى",kcal:"سعرة",loading:"جارٍ تحميل الأطباق…",m1:"واقع معزز مباشر",m2:"عرض الكاميرا · أمِل هاتفك",m3:"معاينة · تُفتح الكاميرا في النسخة المستضافة"}
+ en:{b_special:"Today's special",b_chef:"Chef's choice",b_popular:"Popular",b_sold:"Sold out",avail:"Available {a}–{b}",choose:"Choose",req:"Required",multi:"Several choices",goes:"Goes well with",svc:"Service",callW:"Call the waiter",bill:"Ask for the bill",wOk:"Got it! A waiter is coming to your table.",bOk:"Got it! Your bill is on its way.",already:"Your request is already being handled.",powered:"Powered by AR Menu",chipSp:"Today",ping_preparing:"Your order is being prepared 👨‍🍳",ping_ready:"Your order is ready!",ping_served:"Enjoy your meal!",ping_cancelled:"Your order was cancelled",tapclose:"Tap to see your order",sOn:"Sound alerts on",sOff:"Sound alerts off",add:"Add to order",added:"In your order",yours:"Your order",table:"Table",tablePh:"Table number",note:"Note for the kitchen",notePh:"Allergies, cooking…",linePh:"Note for this dish (optional)",send:"Send order",sending:"Sending…",total:"Total",cempty:"Your order is empty. Add dishes from the menu.",keep:"Keep browsing",sent:"Order sent!",num:"Order number",st_new:"Received",st_preparing:"Being prepared",st_ready:"Ready",st_served:"Served — enjoy!",st_cancelled:"Cancelled — please ask the staff",again:"New order",pay:"You pay at the table or at the counter.",track:"Follow my order",empty:"No dishes in this menu yet.",scan:"Real 3D scan",sub:"Restaurant & Café · Table 7",s1:"Your menu, on your table",s2:"Point your camera at the table. Each dish appears life-size — swipe to see the next one.",go:"Open the camera",more:"Details",less:"Less",order:"Order from the table — coming soon",all:"All",findXR:"Move your phone slowly over the table…",tapXR:"Tap the table to serve the dish",swipe:"Swipe left or right for more dishes",kcal:"kcal",loading:"Loading dishes…",m1:"Live AR · tracked on your table",m2:"Camera view · tilt your phone to look around",m3:"Preview · camera opens on the hosted version"},
+ fr:{b_special:"Plat du jour",b_chef:"Choix du chef",b_popular:"Populaire",b_sold:"Épuisé",avail:"Disponible de {a} à {b}",choose:"Choisissez",req:"Obligatoire",multi:"Plusieurs choix",goes:"Ça se marie bien avec",svc:"Service",callW:"Appeler le serveur",bill:"Demander l'addition",wOk:"C'est noté ! Un serveur arrive à votre table.",bOk:"C'est noté ! On vous apporte l'addition.",already:"Votre demande est déjà en cours.",powered:"Propulsé par AR Menu",chipSp:"Du jour",ping_preparing:"Votre commande est en préparation 👨‍🍳",ping_ready:"Votre commande est prête !",ping_served:"Bon appétit !",ping_cancelled:"Votre commande a été annulée",tapclose:"Touchez pour voir votre commande",sOn:"Alertes sonores activées",sOff:"Alertes sonores désactivées",add:"Ajouter à la commande",added:"Dans votre commande",yours:"Votre commande",table:"Table",tablePh:"Numéro de table",note:"Note pour la cuisine",notePh:"Allergies, cuisson…",linePh:"Note pour ce plat (facultatif)",send:"Envoyer la commande",sending:"Envoi…",total:"Total",cempty:"Votre commande est vide. Ajoutez des plats depuis le menu.",keep:"Continuer",sent:"Commande envoyée !",num:"Numéro de commande",st_new:"Reçue",st_preparing:"En préparation",st_ready:"Prête",st_served:"Servie — bon appétit !",st_cancelled:"Annulée — demandez au personnel",again:"Nouvelle commande",pay:"Le paiement se fait à table ou au comptoir.",track:"Suivre ma commande",empty:"Aucun plat dans ce menu pour le moment.",scan:"Vrai scan 3D",sub:"Restaurant & Café · Table 7",s1:"Votre menu, sur votre table",s2:"Pointez la caméra vers la table. Chaque plat apparaît en taille réelle — glissez pour voir le suivant.",go:"Ouvrir la caméra",more:"Détails",less:"Moins",order:"Commander depuis la table — bientôt",all:"Tout",findXR:"Balayez lentement la table avec le téléphone…",tapXR:"Touchez la table pour servir le plat",swipe:"Glissez à gauche ou à droite pour d’autres plats",kcal:"kcal",loading:"Chargement des plats…",m1:"AR en direct · ancré sur votre table",m2:"Vue caméra · inclinez le téléphone",m3:"Aperçu · la caméra s’ouvre sur la version hébergée"},
+ ar:{b_special:"طبق اليوم",b_chef:"اختيار الشيف",b_popular:"الأكثر طلبًا",b_sold:"نفد",avail:"متوفر من {a} إلى {b}",choose:"اختر",req:"إلزامي",multi:"اختيارات متعددة",goes:"يتناسب مع",svc:"الخدمة",callW:"نادِ النادل",bill:"اطلب الفاتورة",wOk:"تم! النادل في الطريق إلى طاولتك.",bOk:"تم! الفاتورة في الطريق إليك.",already:"طلبك قيد المعالجة.",powered:"بدعم من AR Menu",chipSp:"اليوم",ping_preparing:"طلبك قيد التحضير 👨‍🍳",ping_ready:"طلبك جاهز!",ping_served:"بالهناء والشفاء!",ping_cancelled:"تم إلغاء طلبك",tapclose:"المس لرؤية طلبك",sOn:"التنبيهات الصوتية مفعلة",sOff:"التنبيهات الصوتية متوقفة",add:"أضف إلى الطلب",added:"في طلبك",yours:"طلبك",table:"الطاولة",tablePh:"رقم الطاولة",note:"ملاحظة للمطبخ",notePh:"حساسية، درجة الطهي…",linePh:"ملاحظة لهذا الطبق (اختياري)",send:"أرسل الطلب",sending:"جارٍ الإرسال…",total:"المجموع",cempty:"طلبك فارغ. أضف أطباقًا من القائمة.",keep:"متابعة التصفح",sent:"تم إرسال الطلب!",num:"رقم الطلب",st_new:"تم الاستلام",st_preparing:"قيد التحضير",st_ready:"جاهز",st_served:"تم التقديم — بالهناء!",st_cancelled:"أُلغي — يرجى سؤال النادل",again:"طلب جديد",pay:"الدفع على الطاولة أو عند الصندوق.",track:"تتبع طلبي",empty:"لا توجد أطباق في هذه القائمة بعد.",scan:"مسح ثلاثي الأبعاد حقيقي",sub:"مطعم ومقهى · طاولة 7",s1:"قائمتك على طاولتك",s2:"وجّه الكاميرا نحو الطاولة. يظهر كل طبق بحجمه الحقيقي — اسحب لرؤية الطبق التالي.",go:"افتح الكاميرا",more:"التفاصيل",less:"أقل",order:"الطلب من الطاولة — قريبًا",all:"الكل",findXR:"حرّك هاتفك ببطء فوق الطاولة…",tapXR:"المس الطاولة لتقديم الطبق",swipe:"اسحب يمينًا أو يسارًا لأطباق أخرى",kcal:"سعرة",loading:"جارٍ تحميل الأطباق…",m1:"واقع معزز مباشر",m2:"عرض الكاميرا · أمِل هاتفك",m3:"معاينة · تُفتح الكاميرا في النسخة المستضافة"}
 };
 let CATS=[],ITEMS=[],R=null;
 const sb=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 const Q=new URLSearchParams(location.search),SLUG=Q.get("r")||"",TABLE=Q.get("t")||"";
 const $=s=>document.querySelector(s);
 let lang="en",cat="all",idx=0,mode="",open=false;
-const list=()=>ITEMS.filter(i=>cat==="all"||i.cat===cat);
+const list=()=>ITEMS.filter(i=>cat==="all"||(cat==="__sp"?i.special:i.cat===cat));
 const money=n=>{const c=R?.currency||"MAD",v=Number(n).toLocaleString("fr-MA",{maximumFractionDigits:2});return lang==="ar"&&c==="MAD"?v+" د.م":v+" "+c};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
@@ -280,7 +302,7 @@ function setMode(){$("#mode").textContent=mode==="xr"?T[lang].m1:mode==="cam"?T[
 function renderUI(){
   const t=T[lang];document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";
   $("#rname").textContent=R?.name||"";$("#sub").textContent=[R?.tagline,TABLE&&({en:"Table ",fr:"Table ",ar:"طاولة "}[lang]+TABLE)].filter(Boolean).join(" · ");
-  $("#langs").innerHTML=(R?.languages||[]).length>1?R.languages.map(l=>`<button data-l="${l}" aria-pressed="${l===lang}">${({en:"EN",fr:"FR",ar:"ع"})[l]}</button>`).join(""):"";$("#sTitle").textContent=(R?.welcome_title||{})[lang]||(R?{en:"Welcome to ",fr:"Bienvenue chez ",ar:"مرحبًا بكم في "}[lang]+R.name:t.s1);$("#sText").textContent=(R?.welcome_text||{})[lang]||t.s2;$("#start").textContent=t.go;$("#order").textContent=t.order;$("#order").hidden=!!R?.ordering_enabled;$("#add").hidden=!R?.ordering_enabled;updCart();
+  $("#langs").innerHTML=(R?.languages||[]).length>1?R.languages.map(l=>`<button data-l="${l}" aria-pressed="${l===lang}">${({en:"EN",fr:"FR",ar:"ع"})[l]}</button>`).join(""):"";$("#sTitle").textContent=(R?.welcome_title||{})[lang]||(R?{en:"Welcome to ",fr:"Bienvenue chez ",ar:"مرحبًا بكم في "}[lang]+R.name:t.s1);$("#sText").textContent=(R?.welcome_text||{})[lang]||t.s2;$("#start").textContent=t.go;$("#order").textContent=t.order;$("#order").hidden=!!R?.ordering_enabled;$("#add").hidden=!R?.ordering_enabled;$("#svcBtn").hidden=!R?.ordering_enabled;$("#powered").textContent=t.powered;updCart();
     $("#chips").innerHTML=CATS.length>1?[{id:"all",[lang]:t.all},...CATS].map(c=>`<button class="glass" data-c="${c.id}" aria-pressed="${c.id===cat}">${esc(c[lang])}</button>`).join(""):"";
   renderCard();setMode();
 }
@@ -289,7 +311,9 @@ function renderCard(){
   if(!it){$("#name").textContent=t.empty;$("#price").textContent="";$("#desc").textContent="";$("#facts").innerHTML="";$("#dots").innerHTML="";$("#scan").hidden=true;return}
   $("#name").textContent=it[lang][0];$("#scan").hidden=!it.scan;$("#scan").textContent=t.scan;$("#price").textContent=money(it.price);$("#desc").textContent=it[lang][1];
   $("#facts").innerHTML=(it.kcal?`<span>${it.kcal} ${esc(t.kcal)}</span>`:"")+it.tags.map(g=>`<span>${esc(g)}</span>`).join("");
-  if(R?.ordering_enabled){const q=cart.get(it.id)?.qty||0;$("#add").className="add"+(q?" in":"");$("#add").textContent=q?`${t.added} ×${q}  ·  +`:`+ ${t.add} · ${money(it.price)}`}
+  $("#badges").innerHTML=[it.special&&`<span class="bdg sp">${esc(t.b_special)}</span>`,it.chef&&`<span class="bdg ch">${esc(t.b_chef)}</span>`,it.popular&&`<span class="bdg po">${esc(t.b_popular)}</span>`,it.soldOut&&`<span class="bdg so">${esc(t.b_sold)}</span>`].filter(Boolean).join("");
+  if(R?.ordering_enabled){const q=qtyOf(it.id),ok=canOrder(it);$("#add").disabled=!ok;$("#add").className="add"+(q?" in":"");
+    $("#add").textContent=!ok?(it.soldOut?t.b_sold:t.avail.replace("{a}",it.from).replace("{b}",it.to)):q?`${t.added} ×${q}  ·  +`:`+ ${t.add} · ${money(it.price)}`}
   $("#toggle").textContent=open?t.less:t.more;$("#card").classList.toggle("open",open);
   $("#dots").innerHTML=L.map((_,i)=>`<i class="${i===idx?"on":""}"></i>`).join("");
 }
@@ -323,9 +347,50 @@ function gestureUp(e){if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);
 for(const el of [surface,$("#ui")]){el.addEventListener("pointerdown",gestureDown);el.addEventListener("pointermove",gestureMove);el.addEventListener("pointerup",gestureUp);el.addEventListener("pointercancel",gestureUp)}
 /* ---------- ordering ---------- */
 const cart=new Map();let orderNote="",tableIn=TABLE,sentOrder=null,poll=null;
+/* cart entries are keyed by dish + chosen options */
+const keyOf=(id,opts)=>id+"|"+JSON.stringify(opts||[]);
+const qtyOf=id=>[...cart.values()].filter(c=>c.id===id).reduce((a,c)=>a+c.qty,0);
+const unitPrice=(it,opts)=>it.price+(opts||[]).reduce((a,[g,c])=>a+(it.opts[g]?.choices[c]?.price||0),0);
+const optNames=(it,opts)=>(opts||[]).map(([g,c])=>it.opts[g]?.choices[c]?.name[lang]).filter(Boolean).join(", ");
+function nowHM(){try{return new Intl.DateTimeFormat("en-GB",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:R?.timezone||"Africa/Casablanca"}).format(new Date())}catch{return new Date().toTimeString().slice(0,5)}}
+function canOrder(it){if(it.soldOut)return false;if(!it.from||!it.to)return true;const n=nowHM();return it.from<=it.to?(n>=it.from&&n<=it.to):(n>=it.from||n<=it.to)}
+function addToCart(it,opts=[],qty=1){const k=keyOf(it.id,opts),c=cart.get(k)||{id:it.id,opts,qty:0,note:""};c.qty=Math.min(20,c.qty+qty);cart.set(k,c);renderCard();updCart();
+  $("#cartBtn").animate?.([{transform:"scale(1)"},{transform:"scale(1.25)"},{transform:"scale(1)"}],{duration:350})}
+function openOptions(it){
+  const t=T[lang];let q=1;const sel=it.opts.map(g=>g.multi?[]:(g.required&&g.choices.length===1?[0]:[]));
+  const draw=()=>{const opts=sel.flatMap((cs,g)=>cs.map(c=>[g,c])),miss=it.opts.findIndex((g,i)=>g.required&&!sel[i].length);
+    $("#optP").innerHTML=`<h2>${esc(it[lang][0])}</h2>${it.opts.map((g,gi)=>`<div class="ogrp"><h3>${esc(g.name[lang]||t.choose)} <small>${g.required?esc(t.req):""}${g.multi?" · "+esc(t.multi):""}</small></h3>
+      ${g.choices.map((c,ci)=>`<label class="ochoice"><input type="${g.multi?"checkbox":"radio"}" name="g${gi}" data-g="${gi}" data-c="${ci}" ${sel[gi].includes(ci)?"checked":""}><span>${esc(c.name[lang])}</span>${c.price?`<em>+${esc(money(c.price))}</em>`:""}</label>`).join("")}</div>`).join("")}
+      <div class="oqty"><button data-oq="-1" aria-label="-">−</button><span>${q}</span><button data-oq="1" aria-label="+">+</button></div>
+      <button class="send" id="optAdd" ${miss>=0?"disabled":""}>${esc(miss>=0?`${t.choose}: ${it.opts[miss].name[lang]}`:`${t.add} · ${money(unitPrice(it,opts)*q)}`)}</button>
+      <button class="ghostb" id="optX">${esc(t.keep)}</button>`;
+    $("#optP").querySelectorAll("input[data-g]").forEach(i=>i.onchange=()=>{const g=+i.dataset.g,c=+i.dataset.c;
+      if(it.opts[g].multi){sel[g]=i.checked?[...sel[g],c].sort((a,b)=>a-b):sel[g].filter(x=>x!==c)}else sel[g]=[c];draw()});
+    $("#optP").querySelectorAll("[data-oq]").forEach(b=>b.onclick=()=>{q=Math.max(1,Math.min(20,q+ +b.dataset.oq));draw()});
+    $("#optAdd").onclick=()=>{addToCart(it,opts,q);$("#optS").hidden=true;if(!$("#cart").hidden)renderCart()};
+    $("#optX").onclick=()=>$("#optS").hidden=true;};
+  draw();$("#optS").hidden=false;
+}
+$("#optS").addEventListener("click",e=>{if(e.target.id==="optS")$("#optS").hidden=true});
+function addDish(it){if(!it||!canOrder(it))return;if(it.opts.length)openOptions(it);else addToCart(it)}
+/* call the waiter / ask for the bill */
+$("#svcBtn").onclick=()=>{renderSvc();$("#svcS").hidden=false};
+$("#svcS").addEventListener("click",e=>{if(e.target.id==="svcS")$("#svcS").hidden=true});
+function renderSvc(msg=""){
+  const t=T[lang];
+  $("#svcP").innerHTML=`<h2>${esc(t.svc)}</h2>${msg?`<div class="svcok">${esc(msg)}</div>`:""}
+    ${TABLE?`<div style="opacity:.8">${esc(t.table)} ${esc(TABLE)}</div>`:`<input class="tin" id="svcT" placeholder="${esc(t.tablePh)}" value="${esc(tableIn)}" maxlength="20">`}
+    <button class="svcb" data-k="waiter"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>${esc(t.callW)}</button>
+    <button class="svcb" data-k="bill"><svg viewBox="0 0 24 24"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>${esc(t.bill)}</button>
+    <button class="ghostb" id="svcX">${esc(t.keep)}</button><a class="powered" href="../" target="_blank" rel="noopener">${esc(t.powered)}</a>`;
+  $("#svcT")&&($("#svcT").oninput=e=>tableIn=e.target.value);
+  $("#svcX").onclick=()=>$("#svcS").hidden=true;
+  $("#svcP").querySelectorAll("[data-k]").forEach(b=>b.onclick=async()=>{const tb=TABLE||tableIn.trim();if(!tb)return $("#svcT").focus();
+    b.disabled=true;const {data,error}=await sb.rpc("request_service",{p_slug:SLUG,p_table:tb,p_kind:b.dataset.k});
+    renderSvc(error?error.message:data?.already?t.already:b.dataset.k==="bill"?t.bOk:t.wOk)});
+}
 function updCart(){const n=[...cart.values()].reduce((a,b)=>a+b.qty,0);$("#cartN").textContent=n;$("#cartBtn").hidden=!R?.ordering_enabled||(!n&&!sentOrder)}
-$("#add").onclick=()=>{const it=list()[idx];if(!it)return;const c=cart.get(it.id)||{qty:0,note:""};c.qty=Math.min(20,c.qty+1);cart.set(it.id,c);renderCard();updCart();
-  const b=$("#cartBtn");b.animate?.([{transform:"scale(1)"},{transform:"scale(1.25)"},{transform:"scale(1)"}],{duration:350})};
+$("#add").onclick=()=>addDish(list()[idx]);
 $("#cartBtn").onclick=()=>{$("#cart").hidden=false;renderCart()};
 $("#cart").addEventListener("click",e=>{if(e.target.id==="cart")$("#cart").hidden=true});
 function renderCart(err=""){
@@ -343,26 +408,29 @@ function renderCart(err=""){
     $("#again").onclick=()=>{sentOrder=null;clearInterval(poll);try{sessionStorage.removeItem("arm-order-"+SLUG)}catch{}renderCart();updCart()};
     return;
   }
-  const lines=[...cart.entries()].map(([id,c])=>({it:ITEMS.find(x=>x.id===id),...c})).filter(l=>l.it);
-  const total=lines.reduce((a,l)=>a+l.it.price*l.qty,0);
+  const lines=[...cart.entries()].map(([k,c])=>({k,it:ITEMS.find(x=>x.id===c.id),...c})).filter(l=>l.it);
+  const total=lines.reduce((a,l)=>a+unitPrice(l.it,l.opts)*l.qty,0);
+  const inCart=new Set(lines.map(l=>l.it.id)),pairs=[...new Set(lines.flatMap(l=>l.it.pairs))].map(id=>ITEMS.find(x=>x.id===id)).filter(x=>x&&!inCart.has(x.id)&&canOrder(x)).slice(0,3);
   P.innerHTML=`<h2>${esc(t.yours)}</h2>${err?`<div class="oerr">${esc(err)}</div>`:""}
-    ${lines.length?lines.map(l=>`<div class="line"><div><b>${esc(l.it[lang][0])}</b><div style="opacity:.7;font-size:14px">${esc(money(l.it.price))}</div></div>
-      <div class="qty"><button data-q="${l.it.id}" data-d="-1" aria-label="-">−</button><span>${l.qty}</span><button data-q="${l.it.id}" data-d="1" aria-label="+">+</button></div>
-      <input data-n="${l.it.id}" value="${esc(l.note)}" placeholder="${esc(t.linePh)}" maxlength="140"></div>`).join("")
+    ${lines.length?lines.map(l=>`<div class="line"><div><b>${esc(l.it[lang][0])}</b>${l.opts.length?`<div class="lopts">${esc(optNames(l.it,l.opts))}</div>`:""}<div style="opacity:.7;font-size:14px">${esc(money(unitPrice(l.it,l.opts)))}</div></div>
+      <div class="qty"><button data-q="${esc(l.k)}" data-d="-1" aria-label="-">−</button><span>${l.qty}</span><button data-q="${esc(l.k)}" data-d="1" aria-label="+">+</button></div>
+      <input data-n="${esc(l.k)}" value="${esc(l.note)}" placeholder="${esc(t.linePh)}" maxlength="140"></div>`).join("")
     :`<p style="opacity:.8">${esc(t.cempty)}</p>`}
+    ${pairs.length?`<div class="pairs"><h3>${esc(t.goes)}</h3>${pairs.map(x=>`<button class="pair" data-pair="${x.id}"><b>+</b><span>${esc(x[lang][0])}</span><em style="font-style:normal;opacity:.8">${esc(money(x.price))}</em></button>`).join("")}</div>`:""}
     ${lines.length?`${TABLE?`<div style="opacity:.8">${esc(t.table)} ${esc(TABLE)}</div>`:`<input class="tin" id="tin" inputmode="numeric" placeholder="${esc(t.tablePh)}" value="${esc(tableIn)}" maxlength="20">`}
     <textarea id="onote" placeholder="${esc(t.notePh)}" maxlength="300" aria-label="${esc(t.note)}">${esc(orderNote)}</textarea>
     <div class="tot"><span>${esc(t.total)}</span><span>${esc(money(total))}</span></div>
     <button class="send" id="send">${esc(t.send)}</button>`:""}<button class="ghostb" id="keep">${esc(t.keep)}</button>`;
   P.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{const c=cart.get(b.dataset.q);c.qty+=+b.dataset.d;if(c.qty<=0)cart.delete(b.dataset.q);renderCart();updCart();renderCard()});
   P.querySelectorAll("[data-n]").forEach(i=>i.oninput=()=>{const c=cart.get(i.dataset.n);if(c)c.note=i.value});
+  P.querySelectorAll("[data-pair]").forEach(b=>b.onclick=()=>{const x=ITEMS.find(i=>i.id===b.dataset.pair);if(x.opts.length)openOptions(x);else{addToCart(x);renderCart()}});
   $("#onote")&&($("#onote").oninput=e=>orderNote=e.target.value);
   $("#tin")&&($("#tin").oninput=e=>tableIn=e.target.value);
   $("#keep").onclick=()=>$("#cart").hidden=true;
   $("#send")&&($("#send").onclick=async()=>{armAudio();
     if(!TABLE&&!tableIn.trim())return $("#tin").focus();
     const b=$("#send");b.disabled=true;b.textContent=t.sending;
-    const {data,error}=await sb.rpc("place_order",{p_slug:SLUG,p_table:TABLE||tableIn.trim(),p_items:lines.map(l=>({item_id:l.it.id,qty:l.qty,note:l.note})),p_note:orderNote||null,p_lang:lang});
+    const {data,error}=await sb.rpc("place_order",{p_slug:SLUG,p_table:TABLE||tableIn.trim(),p_items:lines.map(l=>({item_id:l.it.id,qty:l.qty,note:l.note,opts:l.opts})),p_note:orderNote||null,p_lang:lang});
     if(error)return renderCart(error.message);
     sentOrder={...data,status:"new"};cart.clear();orderNote="";try{sessionStorage.setItem("arm-order-"+SLUG,JSON.stringify(sentOrder))}catch{}
     track();renderCart();updCart();renderCard();
@@ -403,9 +471,15 @@ async function boot(){
   const pick=(o,l)=>(o&&(o[l]||o[R.default_lang]||o.fr||o.en||o.ar||Object.values(o)[0]))||"";
   const cats=c.data||[],items=i.data||[];
   CATS=cats.filter(x=>items.some(it=>it.category_id===x.id)).map(x=>({id:x.id,en:pick(x.name,"en"),fr:pick(x.name,"fr"),ar:pick(x.name,"ar")}));
+  if(items.some(x=>x.is_special))CATS.unshift({id:"__sp",en:T.en.chipSp,fr:T.fr.chipSp,ar:T.ar.chipSp});
   const order=new Map(cats.map((x,n)=>[x.id,n]));
   items.sort((a,b)=>(order.get(a.category_id)??99)-(order.get(b.category_id)??99)||a.position-b.position);
-  ITEMS=items.map(x=>({id:x.id,cat:x.category_id,price:x.price,size:x.model_size_m?+x.model_size_m:null,scan:x.is_scan&&!!x.model_path,kcal:x.kcal,tags:x.allergens||[],
+  const popular=new Set(items.filter(x=>x.views>0).sort((a,b)=>b.views-a.views).slice(0,Math.min(3,Math.ceil(items.length/4))).map(x=>x.id));
+  items.sort((a,b)=>(b.is_special-a.is_special));
+  ITEMS=items.map(x=>({id:x.id,cat:x.category_id,price:+x.price,size:x.model_size_m?+x.model_size_m:null,scan:x.is_scan&&!!x.model_path,kcal:x.kcal,tags:x.allergens||[],
+    special:x.is_special,chef:x.is_chef,popular:popular.has(x.id),soldOut:x.sold_out,from:x.available_from?.slice(0,5)||null,to:x.available_to?.slice(0,5)||null,pairs:x.pairs_with||[],
+    opts:(x.options||[]).map(g=>({required:!!g.required,multi:!!g.multi,name:{en:pick(g.name,"en"),fr:pick(g.name,"fr"),ar:pick(g.name,"ar")},
+      choices:(g.choices||[]).map(c=>({price:+c.price||0,name:{en:pick(c.name,"en"),fr:pick(c.name,"fr"),ar:pick(c.name,"ar")}}))})),
     url:x.model_path?sb.storage.from("models").getPublicUrl(x.model_path).data.publicUrl:null,
     en:[pick(x.name,"en"),pick(x.description,"en")],fr:[pick(x.name,"fr"),pick(x.description,"fr")],ar:[pick(x.name,"ar"),pick(x.description,"ar")]}));
   try{if(!sessionStorage.getItem("arm-v-"+SLUG)){sessionStorage.setItem("arm-v-"+SLUG,"1");sb.rpc("log_visit",{p_slug:SLUG,p_table:TABLE||null,p_lang:lang}).then(()=>{},()=>{})}}catch{}

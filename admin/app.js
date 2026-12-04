@@ -372,9 +372,11 @@ function itemsTab(r, cats, items, L) {
     <div class="items">${list.map((i) => `
       <div class="card item">
         <div class="thumb">${i.model_path ? `<model-viewer src="${esc(modelUrl(i.model_path))}" loading="lazy" reveal="auto" camera-orbit="30deg 60deg auto" interaction-prompt="none" disable-zoom></model-viewer>` : "No 3D yet"}</div>
-        <div><h3>${esc(t(i.name, L))}</h3><div class="meta">${i.available ? "" : `<span class="pill red">Hidden</span>`}${i.model_path ? `<span class="pill green">3D</span>` : `<span class="pill gold">No 3D</span>`}${(i.allergens || []).slice(0, 4).map((a) => `<span>${esc(a)}</span>`).join("")}</div></div>
+        <div><h3>${esc(t(i.name, L))}</h3><div class="meta">${i.sold_out ? `<span class="pill red">Sold out</span>` : ""}${i.is_special ? `<span class="pill gold">Today's special</span>` : ""}${i.is_chef ? `<span class="pill">Chef's choice</span>` : ""}${i.available_from && i.available_to ? `<span class="pill">${esc(i.available_from.slice(0, 5))}–${esc(i.available_to.slice(0, 5))}</span>` : ""}${(i.options || []).length ? `<span class="pill">${i.options.length} option${i.options.length > 1 ? "s" : ""}</span>` : ""}${i.available ? "" : `<span class="pill red">Hidden</span>`}${i.model_path ? `<span class="pill green">3D</span>` : `<span class="pill gold">No 3D</span>`}${(i.allergens || []).slice(0, 4).map((a) => `<span>${esc(a)}</span>`).join("")}</div></div>
         <div class="right"><div class="price">${esc(money(i.price, r.currency))}</div><div class="acts">
           <button class="btn small" data-move="${i.id}" data-dir="-1" aria-label="Move up">↑</button><button class="btn small" data-move="${i.id}" data-dir="1" aria-label="Move down">↓</button>
+          <button class="btn small" data-tog="sold_out" data-id="${i.id}" title="Sold out today">${i.sold_out ? "Back in stock" : "Sold out"}</button>
+          <button class="btn small" data-tog="is_special" data-id="${i.id}" title="Today's special" aria-pressed="${i.is_special}" style="${i.is_special ? "background:#f7ebcf" : ""}">★ Today</button>
           <button class="btn small" data-edit-item="${i.id}">Edit</button></div></div>
       </div>`).join("")}${!list.length ? `<p class="muted">No dishes in this category yet.</p>` : ""}</div>`).join("")
   : `<div class="card empty"><h3>No dishes yet</h3><p>Add your first dish and upload its 3D scan (.glb).</p><button class="btn primary" data-new-item>+ Add dish</button></div>`}`;
@@ -382,6 +384,11 @@ function itemsTab(r, cats, items, L) {
 function bindItems(r, cats, items) {
   app.querySelectorAll("[data-new-item]").forEach((b) => (b.onclick = () => itemForm(r, cats, null, items)));
   app.querySelectorAll("[data-edit-item]").forEach((b) => (b.onclick = () => itemForm(r, cats, items.find((i) => i.id === b.dataset.editItem), items)));
+  app.querySelectorAll("[data-tog]").forEach((b) => (b.onclick = () => guard(async () => {
+    const it = items.find((i) => i.id === b.dataset.id), k = b.dataset.tog, v = !it[k];
+    check(await sb.from("items").update({ [k]: v }).eq("id", it.id)); it[k] = v;
+    toast(k === "sold_out" ? (v ? "Marked sold out. Guests can't order it." : "Back in stock.") : v ? "Shown as today's special." : "No longer today's special."); route();
+  })));
   app.querySelectorAll("[data-move]").forEach((b) => (b.onclick = () => guard(async () => {
     const it = items.find((i) => i.id === b.dataset.move), same = items.filter((i) => i.category_id === it.category_id);
     const k = same.indexOf(it), j = k + +b.dataset.dir; if (j < 0 || j >= same.length) return;
@@ -418,8 +425,14 @@ function itemForm(r, cats, it, items) {
       </div></div>
     <div class="grid2">
       <label class="field"><span>Real width on the table (cm)</span><input type="number" name="size" min="3" max="150" value="${it.model_size_m ? Math.round(it.model_size_m * 100) : ""}" placeholder="e.g. 32 for a pizza"><small>Leave empty to use the scan's own size.</small></label>
-      <div class="field"><span>Options</span><label class="check"><input type="checkbox" name="available" ${it.available ? "checked" : ""}> Visible on the menu</label><label class="check"><input type="checkbox" name="is_scan" ${it.is_scan ? "checked" : ""}> Show “Real 3D scan” badge</label></div>
+      <div class="field"><span>Display</span><label class="check"><input type="checkbox" name="available" ${it.available ? "checked" : ""}> Visible on the menu</label><label class="check"><input type="checkbox" name="is_scan" ${it.is_scan ? "checked" : ""}> Show “Real 3D scan” badge</label></div>
     </div>
+    <div class="grid2">
+      <div class="field"><span>Highlights</span><label class="check"><input type="checkbox" name="is_special" ${it.is_special ? "checked" : ""}> Today's special (shown first)</label><label class="check"><input type="checkbox" name="is_chef" ${it.is_chef ? "checked" : ""}> Chef's choice</label><label class="check"><input type="checkbox" name="sold_out" ${it.sold_out ? "checked" : ""}> Sold out right now</label><small>“Popular” is added automatically to your most viewed dishes.</small></div>
+      <div class="field"><span>Served only between (optional)</span><div class="row" style="flex-wrap:nowrap"><input type="time" name="from" value="${esc((it.available_from || "").slice(0, 5))}" style="min-height:44px"><span>and</span><input type="time" name="to" value="${esc((it.available_to || "").slice(0, 5))}" style="min-height:44px"></div><small>e.g. breakfast 07:00–12:00. Outside these hours guests see it but can't order it.</small></div>
+    </div>
+    <div class="field"><span>Choices & extras <small class="muted" style="font-weight:400">(sizes, cooking, sauces, supplements…)</small></span><div id="optEd" style="display:grid;gap:10px"></div><button type="button" class="btn small" id="addGrp" style="justify-self:start">+ Add a choice group</button></div>
+    ${items.filter((x) => x.id !== it.id).length ? `<div class="field"><span>Goes well with <small class="muted" style="font-weight:400">(suggested in the guest's order)</small></span><div class="row">${items.filter((x) => x.id !== it.id).map((x) => `<label class="check" style="min-height:30px"><input type="checkbox" name="pair" value="${x.id}" ${(it.pairs_with || []).includes(x.id) ? "checked" : ""}>${esc(t(x.name, r.default_lang))}</label>`).join("")}</div></div>` : ""}
     <div class="foot">${edit ? `<button type="button" class="btn danger" id="deli">Delete</button><span class="spacer"></span>` : ""}<button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">${edit ? "Save dish" : "Add dish"}</button></div>
   </form>`);
   const f = document.getElementById("itf"), err = document.getElementById("iterr"), mv = document.getElementById("mvp");
@@ -434,6 +447,28 @@ function itemForm(r, cats, it, items) {
   f.desc.addEventListener("input", () => (desc[lang] = f.desc.value));
   document.getElementById("ltabs").onclick = (e) => { const b = e.target.closest("button"); if (b) { lang = b.dataset.l; syncLang(); } };
   syncLang();
+  /* choices & extras editor */
+  let groups = JSON.parse(JSON.stringify(it.options || []));
+  const LS = r.languages, ph = { fr: "Français", en: "English", ar: "العربية" };
+  const drawOpts = () => {
+    document.getElementById("optEd").innerHTML = groups.map((g, gi) => `<div class="card" style="padding:12px;background:#fffdf8;display:grid;gap:8px">
+      <div class="row" style="flex-wrap:nowrap"><b style="flex:1">Group ${gi + 1}</b><label class="check" style="min-height:30px"><input type="checkbox" data-greq="${gi}" ${g.required ? "checked" : ""}> Required</label><label class="check" style="min-height:30px"><input type="checkbox" data-gmul="${gi}" ${g.multi ? "checked" : ""}> Several allowed</label><button type="button" class="btn small danger" data-gdel="${gi}" aria-label="Remove group">×</button></div>
+      <div class="row">${LS.map((l) => `<input type="text" data-gname="${gi}" data-l="${l}" value="${esc((g.name || {})[l] || "")}" placeholder="Group name · ${ph[l]} (e.g. ${l === "ar" ? "الحجم" : l === "en" ? "Size" : "Taille"})" dir="${l === "ar" ? "rtl" : "ltr"}" style="flex:1;min-width:140px;min-height:40px">`).join("")}</div>
+      ${(g.choices || []).map((c, ci) => `<div class="row" style="flex-wrap:nowrap;gap:6px">${LS.map((l) => `<input type="text" data-cname="${gi}:${ci}" data-l="${l}" value="${esc((c.name || {})[l] || "")}" placeholder="${ph[l]}" dir="${l === "ar" ? "rtl" : "ltr"}" style="flex:1;min-width:0;min-height:40px">`).join("")}<input type="number" data-cprice="${gi}:${ci}" value="${+c.price || ""}" placeholder="+ ${esc(r.currency)}" min="0" step="1" style="width:90px;min-height:40px"><button type="button" class="btn small" data-cdel="${gi}:${ci}" aria-label="Remove choice">×</button></div>`).join("")}
+      <button type="button" class="btn small" data-cadd="${gi}" style="justify-self:start">+ Add a choice</button></div>`).join("") || `<p class="muted" style="margin:0;font-size:14px">No choices. Add a group for sizes (Small / Large), cooking, sauces or paid extras.</p>`;
+  };
+  const ed = () => document.getElementById("optEd");
+  document.getElementById("addGrp").onclick = () => { groups.push({ name: {}, required: false, multi: false, choices: [{ name: {}, price: 0 }, { name: {}, price: 0 }] }); drawOpts(); };
+  f.addEventListener("input", (e) => { const d = e.target.dataset;
+    if (d.gname !== undefined) (groups[+d.gname].name ||= {})[d.l] = e.target.value;
+    if (d.cname !== undefined) { const [g, c] = d.cname.split(":").map(Number); (groups[g].choices[c].name ||= {})[d.l] = e.target.value; }
+    if (d.cprice !== undefined) { const [g, c] = d.cprice.split(":").map(Number); groups[g].choices[c].price = +e.target.value || 0; } });
+  f.addEventListener("change", (e) => { const d = e.target.dataset; if (d.greq !== undefined) groups[+d.greq].required = e.target.checked; if (d.gmul !== undefined) groups[+d.gmul].multi = e.target.checked; });
+  f.addEventListener("click", (e) => { const d = e.target.dataset;
+    if (d.gdel !== undefined) { groups.splice(+d.gdel, 1); drawOpts(); }
+    if (d.cadd !== undefined) { groups[+d.cadd].choices.push({ name: {}, price: 0 }); drawOpts(); }
+    if (d.cdel !== undefined) { const [g, c] = d.cdel.split(":").map(Number); groups[g].choices.splice(c, 1); drawOpts(); } });
+  drawOpts();
   f.glb.addEventListener("change", () => {
     file = f.glb.files[0]; if (!file) return;
     if (!/\.glb$/i.test(file.name)) { file = null; return toast("Please choose a .glb file.", true); }
@@ -460,6 +495,11 @@ function itemForm(r, cats, it, items) {
       price: +f.price.value, kcal: f.kcal.value === "" ? null : Math.round(+f.kcal.value),
       allergens: [...f.querySelectorAll("input[name=al]:checked")].map((i) => i.value),
       model_size_m: f.size.value ? +f.size.value / 100 : null, available: f.available.checked, is_scan: f.is_scan.checked,
+      is_special: f.is_special.checked, is_chef: f.is_chef.checked, sold_out: f.sold_out.checked,
+      available_from: f.from.value && f.to.value ? f.from.value : null, available_to: f.from.value && f.to.value ? f.to.value : null,
+      pairs_with: [...f.querySelectorAll("input[name=pair]:checked")].map((i) => i.value),
+      options: groups.map((g) => ({ name: clean(g.name || {}), required: !!g.required, multi: !!g.multi,
+        choices: (g.choices || []).map((c) => ({ name: clean(c.name || {}), price: +c.price || 0 })).filter((c) => Object.keys(c.name).length) })).filter((g) => g.choices.length),
     };
     try {
       if (file) {
@@ -784,10 +824,13 @@ function ding() {
 async function ordersView(r) {
   const box = document.getElementById("ordersBox");
   let filter = "active", orders = check(await sb.from("orders").select("*").eq("restaurant_id", r.id).order("created_at", { ascending: false }).limit(200));
+  let reqs = check(await sb.from("service_requests").select("*").eq("restaurant_id", r.id).eq("status", "open").order("created_at"));
   const render = () => {
     const list = orders.filter((o) => (filter === "active" ? ["new", "preparing", "ready"].includes(o.status) : true));
     const today = orders.filter((o) => new Date(o.created_at).toDateString() === new Date().toDateString() && o.status !== "cancelled");
     box.innerHTML = `
+      ${reqs.length ? `<div class="card" style="margin-bottom:16px;border-color:#e9a0a0;box-shadow:0 0 0 3px #f8e1de"><h3 style="margin-bottom:10px">Tables asking for you</h3><div class="row">${reqs.map((q) => `
+        <div class="card" style="padding:10px 14px;display:flex;gap:12px;align-items:center"><div><b>${q.table_label ? "Table " + esc(q.table_label) : "No table"}</b><div class="muted" style="font-size:13px">${q.kind === "bill" ? "Asks for the bill" : "Calls a waiter"} · ${esc(ago(q.created_at))}</div></div><button class="btn small primary" data-req="${q.id}">Done</button></div>`).join("")}</div></div>` : ""}
       <div class="grid2" style="margin-bottom:16px">
         <div class="card"><div class="row"><h3>How orders reach you</h3></div>
           <label class="check"><input type="radio" name="mode" value="dashboard" ${r.order_mode !== "pos" ? "checked" : ""}> Notifications in this dashboard</label>
@@ -810,7 +853,7 @@ async function ordersView(r) {
         <div class="card" style="display:grid;gap:10px;${o.status === "new" ? "border-color:#e9a0a0;box-shadow:0 0 0 3px #f8e1de" : ""}">
           <div class="row"><h3>#${o.number}</h3>${o.table_label ? `<span class="pill">Table ${esc(o.table_label)}</span>` : ""}<span class="spacer"></span><span class="pill ${OST[o.status][1]}">${OST[o.status][0]}</span></div>
           <div class="muted" style="font-size:13px">${esc(ago(o.created_at))}</div>
-          <div>${(o.items || []).map((l) => `<div class="row" style="gap:8px"><b>${l.qty}×</b><span style="flex:1">${esc(l.name)}${l.note ? `<br><small class="muted">${esc(l.note)}</small>` : ""}</span><span class="muted">${esc(money(l.price * l.qty, o.currency))}</span></div>`).join("")}</div>
+          <div>${(o.items || []).map((l) => `<div class="row" style="gap:8px"><b>${l.qty}×</b><span style="flex:1">${esc(l.name)}${l.options?.length ? `<br><small>${esc(l.options.join(", "))}</small>` : ""}${l.note ? `<br><small class="muted">${esc(l.note)}</small>` : ""}</span><span class="muted">${esc(money(l.price * l.qty, o.currency))}</span></div>`).join("")}</div>
           ${o.note ? `<div style="background:#fff8ef;padding:8px 10px;border-radius:10px;font-size:14px">“${esc(o.note)}”</div>` : ""}
           <div class="row"><b>${esc(money(o.total, o.currency))}</b><span class="spacer"></span>
             ${NEXT[o.status] ? `<button class="btn small primary" data-st="${o.id}" data-to="${NEXT[o.status][0]}">${NEXT[o.status][1]}</button>` : ""}
@@ -818,6 +861,7 @@ async function ordersView(r) {
         </div>`).join("")}</div>`
       : `<div class="card empty"><h3>${filter === "active" ? "No open orders" : "No orders yet"}</h3><p>New orders from the AR menu appear here instantly.</p></div>`}`;
     box.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { filter = b.dataset.f; render(); }));
+    box.querySelectorAll("[data-req]").forEach((b) => (b.onclick = () => guard(async () => { check(await sb.from("service_requests").update({ status: "done", done_at: new Date().toISOString() }).eq("id", b.dataset.req)); reqs = reqs.filter((q) => q.id !== b.dataset.req); render(); })));
     box.querySelectorAll("[data-st]").forEach((b) => (b.onclick = () => guard(async () => {
       if (b.dataset.to === "cancelled" && !confirm("Cancel this order?")) return;
       const row = check(await sb.from("orders").update({ status: b.dataset.to }).eq("id", b.dataset.st).select().single());
@@ -847,8 +891,13 @@ async function ordersView(r) {
     const known = new Set(orders.map((o) => o.id)), fresh = data.filter((o) => !known.has(o.id));
     const changed = fresh.length || data.some((o) => { const k = orders.find((x) => x.id === o.id); return k && k.status !== o.status; });
     orders = data; fresh.forEach(announce);
-    if (changed && !box.querySelector("select:focus,input:focus")) render();
-  }, 10000);
+    const rq = (await sb.from("service_requests").select("*").eq("restaurant_id", r.id).eq("status", "open").order("created_at")).data || [];
+    const newReq = rq.filter((q) => !reqs.some((x) => x.id === q.id));
+    newReq.forEach((q) => { ding(); toast(`${q.table_label ? "Table " + q.table_label : "A table"} ${q.kind === "bill" ? "asks for the bill" : "calls a waiter"}`);
+      if ("Notification" in window && Notification.permission === "granted" && document.hidden) new Notification(q.kind === "bill" ? "Bill requested" : "Waiter called", { body: q.table_label ? "Table " + q.table_label : "" }); });
+    const reqChanged = newReq.length || rq.length !== reqs.length; reqs = rq;
+    if ((changed || reqChanged) && !box.querySelector("select:focus,input:focus")) render();
+  }, 8000);
   try { const { data } = await sb.auth.getSession(); if (data.session) sb.realtime.setAuth(data.session.access_token); } catch {}
   S.chan = sb.channel("orders-" + r.id)
     .on("postgres_changes", { event: "*", schema: "public", table: "orders", filter: `restaurant_id=eq.${r.id}` }, (p) => {
